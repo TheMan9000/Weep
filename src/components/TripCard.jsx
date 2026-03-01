@@ -1,0 +1,112 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
+import { Clock, Users, Euro, MessageCircle, CheckCircle } from 'lucide-react';
+
+const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked }) => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const handleMessage = (e) => {
+    e.stopPropagation();
+    if (onChat) {
+      onChat(trip);
+    } else {
+      toast({ description: "Chat not available for this view", duration: 2000 });
+    }
+  };
+
+  const handleCardClick = () => {
+    navigate(`/trip/${trip.id}`);
+  };
+
+  const handleBookClick = (e) => {
+    e.stopPropagation();
+    if (onBook) onBook(trip);
+  };
+
+  const getStatusBadge = () => {
+    if (!showStatus || !trip.status) return null;
+    const statusConfig = {
+      confirmed: { bg: 'bg-green-100', text: 'text-green-700', label: 'Confirmed' },
+      completed: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Completed' },
+      cancelled: { bg: 'bg-red-100', text: 'text-red-700', label: 'Cancelled' }
+    };
+    const config = statusConfig[trip.status] || { bg: 'bg-gray-100', text: 'text-gray-700', label: trip.status };
+    return <span className={`px-3 py-1 rounded-full text-xs font-semibold ${config.bg} ${config.text}`}>{config.label}</span>;
+  };
+
+  const fullRoute = [trip.from, ...(trip.stops || []), trip.to];
+
+  return (
+    <motion.div whileHover={{ scale: 1.005 }} onClick={handleCardClick} className="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg transition-all border border-transparent hover:border-[#FFD43B]">
+      <div className="flex items-start gap-4 mb-4">
+        <img src={trip.photo || "https://github.com/shadcn.png"} alt={trip.driver} className="w-14 h-14 rounded-full object-cover" />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <h3 className="font-bold text-[#1C1C1C] truncate text-lg">{trip.driver}</h3>
+            {trip.verified && <CheckCircle className="w-4 h-4 text-green-600 fill-green-600 flex-shrink-0" />}
+          </div>
+          <p className="text-sm text-[#1C1C1C]/60">{trip.car || 'Standard Car'}</p>
+        </div>
+        {getStatusBadge()}
+      </div>
+
+      {/* VISUAL STOPS TIMELINE */}
+      <div className="mb-5 relative pl-2">
+        {/* GRADIENT LINE CHANGE */}
+        <div className="absolute top-2 bottom-4 left-[5px] w-0.5 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500" />
+        <div className="space-y-3">
+            {fullRoute.map((stop, index) => {
+                const isStart = index === 0;
+                const isEnd = index === fullRoute.length - 1;
+                
+                let dotColor = "bg-yellow-400 border-yellow-400"; 
+                if (isStart) dotColor = "bg-green-500 border-green-500"; 
+                if (isEnd) dotColor = "bg-red-500 border-red-500"; 
+
+                return (
+                    <div key={index} className="relative flex items-center gap-3 z-0">
+                        <div className={`w-2.5 h-2.5 rounded-full border-2 ${dotColor} bg-white flex-shrink-0 z-10`} 
+                             style={{ backgroundColor: isStart || isEnd ? '' : '#FACC15' }} /> 
+                        <span className={`text-sm ${isStart || isEnd ? 'font-bold text-[#1C1C1C]' : 'text-gray-600'}`}>
+                            {stop}
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 text-sm text-[#1C1C1C]/70 mb-5 pl-1">
+        <div className="flex items-center gap-2"><Clock className="w-4 h-4" /><span>{trip.date}, {trip.time}</span></div>
+        <div className="flex items-center gap-2"><Users className="w-4 h-4" /><span>{trip.seats} seats left</span></div>
+      </div>
+
+      <div className="flex items-center justify-between pt-4 border-t border-[#1C1C1C]/10">
+        <div className="flex items-center gap-2">
+          <Euro className="w-5 h-5 text-[#1C1C1C]/60" />
+          <span className="text-2xl font-bold text-[#1C1C1C]">{trip.price}</span>
+          <span className="text-sm text-[#1C1C1C]/60">per seat</span>
+        </div>
+        <div className="flex gap-2">
+           <Button onClick={handleMessage} variant="outline" size="sm" className="rounded-full border-2 border-[#1C1C1C] text-[#1C1C1C] hover:bg-[#1C1C1C]/5 h-10 w-10 p-0"><MessageCircle className="w-5 h-5" /></Button>
+           
+           {!showStatus && (
+             isOwner ? (
+                <Button disabled className="rounded-full bg-gray-100 text-gray-400 h-10 px-6 font-semibold">Your Ride</Button>
+             ) : isBooked ? (
+                <Button onClick={handleBookClick} className="rounded-full bg-green-600 text-white hover:bg-green-700 h-10 px-6 font-semibold">Edit Booking</Button>
+             ) : (
+                <Button onClick={handleBookClick} className="rounded-full bg-[#FFD43B] text-[#1C1C1C] hover:bg-[#FFD43B]/90 h-10 px-6 font-semibold">Book</Button>
+             )
+           )}
+        </div>
+      </div>
+    </motion.div>
+  );
+};
+
+export default TripCard;
