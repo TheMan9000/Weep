@@ -13,10 +13,11 @@ import { supabase } from '@/lib/supabase';
 import ChatInterface from '@/components/ChatInterface';
 import BookingDetailsModal from '@/components/BookingDetailsModal';
 import DriverTripDetailsModal from '@/components/DriverTripDetailsModal';
-// Fixed: Added Euro to imports
-import { Calendar, Clock, Users, MessageCircle, Car, User, ChevronRight, Loader2, ArrowRight, Trash2, Info, Euro } from 'lucide-react';
+import RideRequestModal from '@/components/RideRequestModal';
+import { format } from "date-fns";
+import { Calendar, Clock, Users, MessageCircle, Car, User, ChevronRight, Loader2, ArrowRight, Trash2, Info, Euro, X, Play, Pause } from 'lucide-react';
 
-const RouteWithAvailability = ({ trip, bookings = [] }) => {
+const RouteWithAvailability = ({ trip, bookings =[] }) => {
     const fullRoute = [trip.origin, ...(trip.stops || []), trip.destination];
     const totalCapacity = trip.seats_total || 4;
     const segmentOccupancy = new Array(fullRoute.length - 1).fill(0);
@@ -62,27 +63,38 @@ const RouteWithAvailability = ({ trip, bookings = [] }) => {
     );
 };
 
+const formatTime = (minutes) => {
+    if (typeof minutes !== 'number') return 'Any';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+};
+
 const MyRides = () => {
   const navigate = useNavigate();
   const { user } = useUser();
   const { getUpcomingBookings, getPastBookings, getBookingsForTrip } = useBookings();
   const { deleteTrip } = useTrips();
+  const { getUserRideRequests, deleteRideRequest, updateRideRequest } = useRideRequests();
   
   const bookings = getUpcomingBookings();
   const pastBookings = getPastBookings();
+  const myRequests = getUserRideRequests();
 
   const [driverUpcoming, setDriverUpcoming] = useState([]);
-  const [driverHistory, setDriverHistory] = useState([]);
+  const[driverHistory, setDriverHistory] = useState([]);
   const [loadingTrips, setLoadingTrips] = useState(false);
   
   const [activeTab, setActiveTab] = useState('passenger');
-  const [driverSubTab, setDriverSubTab] = useState('upcoming');
-  const [passengerSubTab, setPassengerSubTab] = useState('upcoming');
+  const[driverSubTab, setDriverSubTab] = useState('upcoming');
+  const[passengerSubTab, setPassengerSubTab] = useState('upcoming');
 
   const [selectedBooking, setSelectedBooking] = useState(null);
-  const [selectedDriverTrip, setSelectedDriverTrip] = useState(null);
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const[selectedDriverTrip, setSelectedDriverTrip] = useState(null);
+  const[bookingModalOpen, setBookingModalOpen] = useState(false);
   const [driverModalOpen, setDriverModalOpen] = useState(false);
+  const[requestModalOpen, setRequestModalOpen] = useState(false);
+  const[requestToEdit, setRequestToEdit] = useState(null);
   const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
 
   useEffect(() => {
@@ -100,7 +112,7 @@ const MyRides = () => {
         
         const now = new Date();
         const upcoming = [];
-        const history = [];
+        const history =[];
 
         // Enhance with bookings for calc
         const enhanced = await Promise.all(tripsData.map(async t => {
@@ -120,7 +132,7 @@ const MyRides = () => {
       } catch (error) { console.error(error); } finally { setLoadingTrips(false); }
     };
     fetchMyDriverTrips();
-  }, [user, activeTab]);
+  },[user, activeTab]);
 
   const openChat = (e, tripId, driverId, otherPartyName) => {
     e.stopPropagation(); 
@@ -135,6 +147,22 @@ const MyRides = () => {
   const handleDriverTripClick = (trip) => {
       if (trip.status === 'upcoming') navigate(`/rides/${trip.id}/manage`);
       else { setSelectedDriverTrip(trip); setDriverModalOpen(true); }
+  };
+
+  const handleEditRequest = (req) => {
+      setRequestToEdit(req);
+      setRequestModalOpen(true);
+  };
+
+  const handleToggleRequestStatus = (e, req) => {
+      e.stopPropagation();
+      const newStatus = req.status === 'active' ? 'paused' : 'active';
+      updateRideRequest(req.id, { status: newStatus });
+  };
+
+  const handleDeleteRequest = (e, id) => {
+      e.stopPropagation();
+      deleteRideRequest(id);
   };
 
   return (
@@ -153,6 +181,7 @@ const MyRides = () => {
                <Tabs value={passengerSubTab} onValueChange={setPassengerSubTab}>
                  <TabsList className="bg-transparent p-0 mb-4 justify-start w-full border-b border-gray-100">
                     <TabsTrigger value="upcoming" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white">Upcoming</TabsTrigger>
+                    <TabsTrigger value="requests" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white ml-2">My Requests</TabsTrigger>
                     <TabsTrigger value="history" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white ml-2">History</TabsTrigger>
                  </TabsList>
                  <TabsContent value="upcoming">
@@ -181,6 +210,51 @@ const MyRides = () => {
                              </div>
                         </div>
                     )) : <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200 text-gray-400">No upcoming rides.</div>}
+                 </TabsContent>
+                 <TabsContent value="requests">
+                    {myRequests.length > 0 ? myRequests.map(req => (
+                        <div key={req.id} className="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-gray-100">
+                            <div className="flex justify-between items-start mb-2">
+                               <h3 className="font-bold text-lg flex items-center gap-2">
+                                   {req.from} <ArrowRight className="w-4 h-4 text-gray-400"/> {req.to}
+                               </h3>
+                               <span className={`text-xs px-2 py-1 rounded-full font-bold ${
+                                  req.status === 'active' ? 'bg-blue-50 text-blue-600' :
+                                  req.status === 'paused' ? 'bg-gray-100 text-gray-600' :
+                                  req.status === 'fulfilled' ? 'bg-green-50 text-green-600' :
+                                  'bg-red-50 text-red-600'
+                               }`}>
+                                  {req.status === 'active' ? 'Active' :
+                                   req.status === 'paused' ? 'Paused' :
+                                   req.status === 'fulfilled' ? 'Fulfilled' : 'Expired'}
+                               </span>
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-xl">
+                                <span><Calendar className="w-3 h-3 inline mr-1"/>
+                                   {req.dateRange?.from ? format(new Date(req.dateRange.from), "MMM dd") : 'Any'}
+                                   {req.dateRange?.to ? ` - ${format(new Date(req.dateRange.to), "MMM dd")}` : ''}
+                                </span>
+                                <span><Clock className="w-3 h-3 inline mr-1"/>
+                                   {req.timeRange ? `${formatTime(req.timeRange[0])} - ${formatTime(req.timeRange[1])}` : 'Any'}
+                                </span>
+                                <span><Users className="w-3 h-3 inline mr-1"/> {req.seatsNeeded}</span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                               <Button variant="outline" className="flex-1 rounded-xl" onClick={() => handleEditRequest(req)}>
+                                   Edit
+                               </Button>
+                               {(req.status === 'active' || req.status === 'paused') && (
+                                  <Button variant="outline" className="flex-1 rounded-xl" onClick={(e) => handleToggleRequestStatus(e, req)}>
+                                      {req.status === 'active' ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
+                                      {req.status === 'active' ? 'Pause' : 'Resume'}
+                                  </Button>
+                               )}
+                               <Button variant="ghost" className="flex-1 rounded-xl text-red-600 hover:text-red-700 hover:bg-red-50" onClick={(e) => handleDeleteRequest(e, req.id)}>
+                                   <Trash2 className="w-4 h-4 mr-2" /> Delete
+                               </Button>
+                            </div>
+                        </div>
+                    )) : <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200 text-gray-400">No active requests.</div>}
                  </TabsContent>
                  <TabsContent value="history">
                     {pastBookings.length > 0 ? pastBookings.map(booking => (
@@ -241,6 +315,12 @@ const MyRides = () => {
       <BookingDetailsModal isOpen={bookingModalOpen} onClose={() => setBookingModalOpen(false)} booking={selectedBooking} />
       <DriverTripDetailsModal isOpen={driverModalOpen} onClose={() => setDriverModalOpen(false)} trip={selectedDriverTrip} />
       <ChatInterface isOpen={chatConfig.isOpen} onClose={() => setChatConfig({ ...chatConfig, isOpen: false })} tripId={chatConfig.tripId} driverId={chatConfig.driverId} otherPartyName={chatConfig.otherPartyName} />
+      <RideRequestModal
+          isOpen={requestModalOpen}
+          onClose={() => setRequestModalOpen(false)}
+          isEditMode={true}
+          existingRequest={requestToEdit}
+      />
     </MainLayout>
     </>
   );

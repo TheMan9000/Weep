@@ -1,21 +1,129 @@
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import BottomNav from '@/components/BottomNav';
 import { UserCircle2 } from 'lucide-react';
 import { useUser } from '@/contexts/UserContext'; 
+import { useTrips } from '@/contexts/TripsContext';
+import { useRideRequests } from '@/contexts/RideRequestsContext';
+import { useBookings } from '@/contexts/BookingsContext';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, openLoginModal } = useUser(); 
+  const { trips } = useTrips();
+  const { getUserRideRequests, updateRideRequest } = useRideRequests();
+  const { getUpcomingBookings } = useBookings();
+  const [matchFound, setMatchFound] = useState(null);
 
-  const navLinks = [
+  const navLinks =[
     { to: '/find-ride', label: 'Find a ride' },
     { to: '/offer-ride', label: 'Offer a ride' },
     { to: '/rides', label: 'My rides' },
   ];
 
   const isActive = (path) => location.pathname === path;
+
+  // Check for smart matches for Ride Requests upon load
+  const myRequests = getUserRideRequests();
+  const upcomingBookings = getUpcomingBookings();
+
+  useEffect(() => {
+    if (!user || trips.length === 0 || myRequests.length === 0) return;
+
+    const notifiedMatches = JSON.parse(localStorage.getItem('weep_notified_matches') || '[]');
+    const now = new Date();
+
+    for (const req of myRequests) {
+      // Only process active requests
+      if (req.status && req.status !== 'active') continue;
+
+      let isTooOld = false;
+      if (req.dateRange?.to) {
+        const toDate = new Date(req.dateRange.to);
+        toDate.setHours(23, 59, 59, 999);
+        if (now > toDate) isTooOld = true;
+      } else if (req.dateRange?.from) {
+        const fromDate = new Date(req.dateRange.from);
+        fromDate.setHours(23, 59, 59, 999);
+        if (now > fromDate) isTooOld = true;
+      }
+
+      // Automatically expire request if time has passed
+      if (isTooOld) {
+        updateRideRequest(req.id, { status: 'expired' });
+        continue;
+      }
+
+      // Check if user already booked a suitable ride overlapping with these dates & route
+      const hasOverlappingBooking = upcomingBookings.some(b => {
+        const bDate = new Date(b.date);
+        bDate.setHours(0,0,0,0);
+        
+        const routeMatch = 
+          (b.pickup?.toLowerCase().includes(req.from.toLowerCase()) || b.from?.toLowerCase().includes(req.from.toLowerCase())) &&
+          (b.dropoff?.toLowerCase().includes(req.to.toLowerCase()) || b.to?.toLowerCase().includes(req.to.toLowerCase()));
+
+        if (!routeMatch) return false;
+
+        if (req.dateRange?.from && req.dateRange?.to) {
+            const from = new Date(req.dateRange.from); from.setHours(0,0,0,0);
+            const to = new Date(req.dateRange.to); to.setHours(0,0,0,0);
+            return bDate >= from && bDate <= to;
+        } else if (req.dateRange?.from) {
+            const from = new Date(req.dateRange.from); from.setHours(0,0,0,0);
+            return bDate.getTime() === from.getTime();
+        }
+        return false;
+      });
+
+      // Automatically disable request if they accepted a suitable ride
+      if (hasOverlappingBooking) {
+        updateRideRequest(req.id, { status: 'fulfilled' });
+        continue;
+      }
+
+      const match = trips.find(t => {
+        if (t.status !== 'upcoming' || t.seats < req.seatsNeeded) return false;
+        if (notifiedMatches.includes(`${req.id}-${t.id}`)) return false; // Prevent repeat notification
+
+        const fullRoute =[t.from, ...(t.stops || []), t.to].map(c => c.toLowerCase());
+        const fromIdx = fullRoute.findIndex(c => c.includes(req.from.toLowerCase()));
+        const toIdx = fullRoute.findIndex(c => c.includes(req.to.toLowerCase()));
+        if (fromIdx === -1 || toIdx === -1 || fromIdx >= toIdx) return false;
+
+        const tripDate = new Date(t.date);
+        tripDate.setHours(0,0,0,0);
+        if (req.dateRange?.from) {
+            const fromDate = new Date(req.dateRange.from); fromDate.setHours(0,0,0,0);
+            if (tripDate < fromDate) return false;
+        }
+        if (req.dateRange?.to) {
+            const toDate = new Date(req.dateRange.to); toDate.setHours(0,0,0,0);
+            if (tripDate > toDate) return false;
+        } else if (req.dateRange?.from) {
+            const fromDate = new Date(req.dateRange.from); fromDate.setHours(0,0,0,0);
+            if (tripDate.getTime() !== fromDate.getTime()) return false;
+        }
+
+        if (req.timeRange && t.time) {
+            const[th, tm] = t.time.split(':').map(Number);
+            const tripMin = th * 60 + tm;
+            if (tripMin < req.timeRange[0] || tripMin > req.timeRange[1]) return false;
+        }
+        return true;
+      });
+
+      if (match) {
+        setMatchFound({ request: req, trip: match });
+        localStorage.setItem('weep_notified_matches', JSON.stringify([...notifiedMatches, `${req.id}-${match.id}`]));
+        break; // Show one at a time
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[user, trips, myRequests.length, upcomingBookings.length]);
 
   return (
     <div className="min-h-screen bg-[#F2F2F2] flex flex-col">
@@ -85,6 +193,24 @@ const MainLayout = ({ children }) => {
       </main>
 
       <BottomNav />
+
+      <AlertDialog open={!!matchFound} onOpenChange={(isOpen) => { if (!isOpen) setMatchFound(null); }}>
+        <AlertDialogContent>
+           <AlertDialogTitle>We found a ride for you! 🎉</AlertDialogTitle>
+           <AlertDialogDescription>
+              A new trip from <strong className="text-black">{matchFound?.trip.from}</strong> to <strong className="text-black">{matchFound?.trip.to}</strong> on {matchFound?.trip.date} matches your request!
+           </AlertDialogDescription>
+           <div className="flex gap-2 justify-end mt-4">
+              <AlertDialogCancel onClick={() => setMatchFound(null)}>Dismiss</AlertDialogCancel>
+              <AlertDialogAction className="bg-[#1C1C1C] text-white hover:bg-[#1C1C1C]/90" onClick={() => {
+                 navigate(`/trip/${matchFound?.trip.id}`);
+                 setMatchFound(null);
+              }}>
+                 View Trip
+              </AlertDialogAction>
+           </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

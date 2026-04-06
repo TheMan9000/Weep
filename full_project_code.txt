@@ -2076,58 +2076,259 @@ export { Button, buttonVariants };
 ==========================================
 FILE PATH: src\components\ui\calendar.jsx
 ==========================================
-import React from "react";
-import { DayPicker } from "react-day-picker";
+import React, { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
-import { lt } from "date-fns/locale";
+import {
+  format,
+  addMonths,
+  subMonths,
+  startOfMonth,
+  endOfMonth,
+  startOfWeek,
+  endOfWeek,
+  isSameMonth,
+  isSameDay,
+  addDays,
+  isBefore,
+  isWithinInterval,
+  startOfDay
+} from "date-fns";
+import { enUS } from "date-fns/locale";
 
-function Calendar({ className, classNames, showOutsideDays = true, ...props }) {
+function Calendar({ selected, onSelect, className }) {
+  const [currentMonth, setCurrentMonth] = useState(selected?.from || new Date());
+
+  const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
+  const prevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
+
+  const handleDayClick = (day) => {
+    const clickedDay = startOfDay(day);
+    if (!selected?.from) {
+      onSelect({ from: clickedDay, to: undefined });
+    } else if (selected.from && !selected.to) {
+      if (isBefore(clickedDay, startOfDay(selected.from))) {
+        onSelect({ from: clickedDay, to: undefined });
+      } else {
+        onSelect({ from: selected.from, to: clickedDay });
+      }
+    } else if (selected.from && selected.to) {
+      // If you select again, it again selects the start date and end date
+      onSelect({ from: clickedDay, to: undefined });
+    }
+  };
+
+  const renderHeader = () => {
+    return (
+      <div className="pure-cal-header">
+        <button type="button" onClick={prevMonth} className="pure-cal-nav">
+          <ChevronLeft size={16} />
+        </button>
+        <div className="pure-cal-title">
+          {format(currentMonth, "MMMM yyyy", { locale: enUS })}
+        </div>
+        <button type="button" onClick={nextMonth} className="pure-cal-nav">
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    );
+  };
+
+  const renderDays = () => {
+    const days =[];
+    const startDate = startOfWeek(currentMonth, { weekStartsOn: 1 }); // Monday start
+
+    for (let i = 0; i < 7; i++) {
+      days.push(
+        <div key={i} className="pure-cal-day-name">
+          {format(addDays(startDate, i), "EE", { locale: enUS })}
+        </div>
+      );
+    }
+    return <div className="pure-cal-days-row">{days}</div>;
+  };
+
+  const renderCells = () => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(monthStart);
+    const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
+    const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
+
+    const rows =[];
+    let days =[];
+    let day = startDate;
+    let formattedDate = "";
+
+    while (day <= endDate) {
+      for (let i = 0; i < 7; i++) {
+        formattedDate = format(day, "d");
+        const cloneDay = day;
+        
+        const isSelectedStart = selected?.from && isSameDay(day, selected.from);
+        const isSelectedEnd = selected?.to && isSameDay(day, selected.to);
+        const isWithinSelection = selected?.from && selected?.to && isWithinInterval(day, { start: selected.from, end: selected.to });
+        
+        let cellClass = "pure-cal-cell";
+        if (!isSameMonth(day, monthStart)) cellClass += " outside";
+        if (isSelectedStart) cellClass += " selected-start";
+        if (isSelectedEnd) cellClass += " selected-end";
+        if (isWithinSelection && !isSelectedStart && !isSelectedEnd) cellClass += " selected-range";
+        if (isSameDay(day, new Date())) cellClass += " today";
+        if (isSelectedStart && !selected?.to) cellClass += " no-end";
+        if (isSelectedStart && isSelectedEnd) cellClass += " single-day";
+
+        days.push(
+          <div
+            key={day.toISOString()}
+            className={cellClass}
+            onClick={() => handleDayClick(cloneDay)}
+          >
+            <span>{formattedDate}</span>
+          </div>
+        );
+        day = addDays(day, 1);
+      }
+      rows.push(
+        <div className="pure-cal-grid" key={day.toISOString()}>
+          {days}
+        </div>
+      );
+      days =[];
+    }
+    return <div className="pure-cal-body">{rows}</div>;
+  };
+
   return (
-    <DayPicker
-      locale={lt}
-      showOutsideDays={showOutsideDays}
-      className={cn("p-4 bg-white rounded-2xl shadow-sm border border-gray-100", className)}
-      classNames={{
-        months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-        month: "space-y-4",
-        caption: "flex justify-center pt-1 relative items-center mb-4",
-        caption_label: "text-sm font-bold capitalize text-[#1C1C1C]",
-        nav: "space-x-1 flex items-center",
-        nav_button: cn(
-          buttonVariants({ variant: "outline" }),
-          "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100 border-gray-200 hover:bg-gray-50"
-        ),
-        nav_button_previous: "absolute left-1",
-        nav_button_next: "absolute right-1",
-        table: "w-full border-collapse space-y-1",
-        head_row: "flex justify-between mb-2",
-        head_cell: "text-gray-400 rounded-md w-9 font-medium text-[0.8rem] capitalize text-center",
-        row: "flex w-full mt-2 justify-between",
-        cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected])]:bg-transparent focus-within:relative focus-within:z-20",
-        day: cn(
-          buttonVariants({ variant: "ghost" }),
-          "h-9 w-9 p-0 font-normal aria-selected:opacity-100 rounded-full hover:bg-gray-100 text-[#1C1C1C]"
-        ),
-        day_selected: "bg-[#7BBC4E] text-white hover:bg-[#6CA542] hover:text-white focus:bg-[#7BBC4E] focus:text-white shadow-md",
-        day_today: "bg-gray-100 text-[#1C1C1C] font-bold ring-1 ring-gray-300",
-        day_outside: "text-gray-300 opacity-50",
-        day_disabled: "text-gray-300 opacity-50",
-        day_range_middle: "!bg-[#7BBC4E]/20 !text-[#1C1C1C] !rounded-none first:!rounded-l-full last:!rounded-r-full hover:!bg-[#7BBC4E]/30",
-        day_range_start: "!rounded-r-none !rounded-l-full",
-        day_range_end: "!rounded-l-none !rounded-r-full",
-        day_hidden: "invisible",
-        ...classNames,
-      }}
-      components={{
-        IconLeft: ({ ...props }) => <ChevronLeft className="h-4 w-4" />,
-        IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" />,
-      }}
-      {...props}
-    />
+    <div className={`pure-css-calendar ${className || ""}`}>
+      <style>{`
+        .pure-css-calendar {
+          background: #fff;
+          border-radius: 1rem;
+          padding: 1.25rem;
+          width: 100%;
+          max-width: 320px;
+          box-sizing: border-box;
+          font-family: inherit;
+          user-select: none;
+        }
+        .pure-cal-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 1.25rem;
+          padding: 0 0.25rem;
+        }
+        .pure-cal-title {
+          font-weight: 700;
+          font-size: 0.9rem;
+          color: #1C1C1C;
+          text-transform: capitalize;
+        }
+        .pure-cal-nav {
+          background: transparent;
+          border: 1px solid #E5E7EB;
+          border-radius: 0.375rem;
+          padding: 0.35rem;
+          cursor: pointer;
+          color: #6B7280;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: all 0.2s ease;
+        }
+        .pure-cal-nav:hover {
+          background: #F3F4F6;
+          color: #1C1C1C;
+        }
+        .pure-cal-days-row {
+          display: grid;
+          grid-template-columns: repeat(7, 1fr);
+          margin-bottom: 0.5rem;
+        }
+        .pure-cal-day-name {
+          text-align: center;
+          font-size: 0.75rem;
+          font-weight: 600;
+          color: #9CA3AF;
+        }
+        .pure-cal-grid {
+          display: grid;
+          grid-template-columns: repeat(7, 1fr);
+          gap: 0;
+          margin-bottom: 4px;
+        }
+        .pure-cal-cell {
+          position: relative;
+          height: 2.5rem;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.875rem;
+          cursor: pointer;
+          color: #1C1C1C;
+        }
+        .pure-cal-cell span {
+          position: relative;
+          z-index: 2;
+          width: 2.25rem;
+          height: 2.25rem;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          transition: all 0.2s ease;
+        }
+        .pure-cal-cell:hover:not(.selected-start):not(.selected-end):not(.selected-range) span {
+          background-color: #F3F4F6;
+        }
+        .pure-cal-cell.outside {
+          color: #D1D5DB;
+        }
+        .pure-cal-cell.today:not(.selected-start):not(.selected-end):not(.selected-range) span {
+          font-weight: bold;
+          background-color: #F3F4F6;
+          border: 1px solid #E5E7EB;
+        }
+        
+        /* Range styling */
+        .pure-cal-cell.selected-range {
+          background-color: rgba(255, 212, 59, 0.3);
+        }
+        .pure-cal-cell.selected-start {
+          background-color: rgba(255, 212, 59, 0.3);
+          border-top-left-radius: 9999px;
+          border-bottom-left-radius: 9999px;
+        }
+        .pure-cal-cell.selected-end {
+          background-color: rgba(255, 212, 59, 0.3);
+          border-top-right-radius: 9999px;
+          border-bottom-right-radius: 9999px;
+        }
+        .pure-cal-cell.selected-start.no-end,
+        .pure-cal-cell.single-day {
+          background-color: transparent;
+          border-radius: 0;
+        }
+        
+        /* Selected points styling */
+        .pure-cal-cell.selected-start span,
+        .pure-cal-cell.selected-end span {
+          background-color: #FFD43B;
+          color: #1C1C1C;
+          font-weight: bold;
+          box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .pure-cal-cell.selected-start:hover span,
+        .pure-cal-cell.selected-end:hover span {
+          opacity: 0.9;
+        }
+      `}</style>
+      {renderHeader()}
+      {renderDays()}
+      {renderCells()}
+    </div>
   );
 }
+
 Calendar.displayName = "Calendar";
 
 export { Calendar };
@@ -6780,7 +6981,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Search, List, Map as MapIcon, ChevronLeft, ChevronRight, AlertCircle, PlusCircle, MapPin, Loader2, Crosshair, ArrowUpDown, X, Calendar as CalendarIcon, History } from 'lucide-react';
 import { format } from "date-fns";
-import { lt } from "date-fns/locale"; 
+import { enUS } from "date-fns/locale"; 
 import BookingModal from '@/components/BookingModal';
 import RideRequestModal from '@/components/RideRequestModal';
 import MapView from '@/components/MapView';
@@ -6817,28 +7018,28 @@ const FindRide = () => {
     from: location.state?.from || '', 
     to: location.state?.to || '', 
     date: undefined, // { from: Date, to: Date }
-    timeRange: [0, 1439], // Actual filter value
+    timeRange:[0, 1439], // Actual filter value
     priceRange: [0, 50]   // Actual filter value
   });
 
   // -- Local Slider State (For smooth UI) --
-  const [localTimeRange, setLocalTimeRange] = useState([0, 1439]);
+  const[localTimeRange, setLocalTimeRange] = useState([0, 1439]);
   const [localPriceRange, setLocalPriceRange] = useState([0, 50]);
 
   const [maxPriceLimit, setMaxPriceLimit] = useState(50);
   const [quickLinks, setQuickLinks] = useState([]);
   const [filteredTrips, setFilteredTrips] = useState([]);
   const [view, setView] = useState('list');
-  const [selectedRide, setSelectedRide] = useState(null);
+  const[selectedRide, setSelectedRide] = useState(null);
   const [highlightedTrip, setHighlightedTrip] = useState(null);
   const [isBookingModalOpen, setBookingModalOpen] = useState(false);
-  const [isRequestModalOpen, setRequestModalOpen] = useState(false);
+  const[isRequestModalOpen, setRequestModalOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(15);
-  const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
+  const[chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
   
   const [locationDetected, setLocationDetected] = useState(false);
-  const [isLocating, setIsLocating] = useState(false);
+  const[isLocating, setIsLocating] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // 1. Initial Load & Adaptive Price Calculation
@@ -6853,13 +7054,13 @@ const FindRide = () => {
         setMaxPriceLimit(safeMax);
         
         setLocalPriceRange(prev => [prev[0], safeMax]);
-        setSearchParams(prev => ({ ...prev, priceRange: [prev.priceRange[0], safeMax] }));
+        setSearchParams(prev => ({ ...prev, priceRange:[prev.priceRange[0], safeMax] }));
     }
   }, [trips]);
 
   // 2. Generate Quick Links
   useEffect(() => {
-    const history = [];
+    const history =[];
     try {
         const savedSearches = JSON.parse(localStorage.getItem('weep_recent_searches') || '[]');
         savedSearches.slice(0, 2).forEach(s => history.push({ type: 'search', name: s }));
@@ -6912,7 +7113,7 @@ const FindRide = () => {
         () => {}, { timeout: 5000 }
       );
     }
-  }, [location.state, locationDetected, searchParams.from, trips, tripsLoading]);
+  },[location.state, locationDetected, searchParams.from, trips, tripsLoading]);
 
   const handleLocateMe = () => {
     setIsLocating(true);
@@ -6935,7 +7136,7 @@ const FindRide = () => {
     
     if (searchParams.from) {
         const currentHistory = JSON.parse(localStorage.getItem('weep_recent_searches') || '[]');
-        const newHistory = [searchParams.from, ...currentHistory.filter(s => s !== searchParams.from)].slice(0, 5);
+        const newHistory =[searchParams.from, ...currentHistory.filter(s => s !== searchParams.from)].slice(0, 5);
         localStorage.setItem('weep_recent_searches', JSON.stringify(newHistory));
     }
 
@@ -7138,49 +7339,69 @@ const FindRide = () => {
                 {/* Date Range Picker */}
                 <div className="space-y-3">
                     <Label>Travel Dates</Label>
-                    <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant={"outline"}
-                                className={cn(
-                                    "w-full justify-start text-left font-normal h-10 rounded-xl bg-gray-100 border-none",
-                                    !searchParams.date && "text-muted-foreground"
-                                )}
-                            >
-                                <CalendarIcon className="mr-2 h-4 w-4" />
-                                {searchParams.date?.from ? (
-                                    searchParams.date.to ? (
-                                        <>
-                                            {format(searchParams.date.from, "LLL dd", { locale: lt })} -{" "}
-                                            {format(searchParams.date.to, "LLL dd", { locale: lt })}
-                                        </>
-                                    ) : (
-                                        format(searchParams.date.from, "LLL dd", { locale: lt })
-                                    )
-                                ) : (
-                                    <span>Pasirinkite datą</span>
-                                )}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0 border-none shadow-xl rounded-2xl" align="start">
-                            <Calendar
-                                initialFocus
-                                mode="range"
-                                defaultMonth={searchParams.date?.from}
-                                selected={searchParams.date}
-                                onSelect={(val) => setSearchParams({ ...searchParams, date: val })}
-                                numberOfMonths={1}
-                            />
-                            <div className="p-3 bg-white border-t rounded-b-2xl">
-                                <Button 
-                                    className="w-full bg-[#7BBC4E] hover:bg-[#6CA542] text-white rounded-lg h-10 font-bold"
-                                    onClick={() => setIsCalendarOpen(false)}
+                    <div className="relative">
+                        <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant={"outline"}
+                                    className={cn(
+                                        "w-full justify-start text-left font-normal h-12 rounded-xl bg-gray-100 border-none pr-8",
+                                        !searchParams.date && "text-muted-foreground"
+                                    )}
                                 >
-                                    Atlikta
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {searchParams.date?.from ? (
+                                        searchParams.date.to ? (
+                                            <>
+                                                {format(searchParams.date.from, "LLL dd", { locale: enUS })} -{" "}
+                                                {format(searchParams.date.to, "LLL dd", { locale: enUS })}
+                                            </>
+                                        ) : (
+                                            format(searchParams.date.from, "LLL dd", { locale: enUS })
+                                        )
+                                    ) : (
+                                        <span>Select a date</span>
+                                    )}
                                 </Button>
-                            </div>
-                        </PopoverContent>
-                    </Popover>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0 border-none shadow-xl rounded-2xl" align="start">
+                                <Calendar
+                                    selected={searchParams.date}
+                                    onSelect={(val) => setSearchParams({ ...searchParams, date: val })}
+                                />
+                                <div className="p-3 bg-white border-t rounded-b-2xl flex gap-2">
+                                    <Button 
+                                        variant="outline"
+                                        className="flex-1 rounded-xl h-12 font-bold text-lg border-gray-200"
+                                        onClick={() => {
+                                            setSearchParams(p => ({...p, date: undefined}));
+                                            setIsCalendarOpen(false);
+                                        }}
+                                    >
+                                        Clear
+                                    </Button>
+                                    <Button 
+                                        className="flex-1 bg-[#1C1C1C] hover:bg-[#1C1C1C]/90 text-white rounded-xl h-12 font-bold text-lg"
+                                        onClick={() => setIsCalendarOpen(false)}
+                                    >
+                                        Done
+                                    </Button>
+                                </div>
+                            </PopoverContent>
+                        </Popover>
+                        {searchParams.date && (
+                            <button 
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    setSearchParams(p => ({...p, date: undefined}));
+                                }} 
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 z-10"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Time Range Slider */}

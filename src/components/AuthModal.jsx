@@ -14,7 +14,7 @@ const AuthModal = () => {
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [activeTab, setActiveTab] = useState('login');
+  const[activeTab, setActiveTab] = useState('login');
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -58,19 +58,19 @@ const AuthModal = () => {
   return (
     <AnimatePresence>
       {isLoginModalOpen && (
-        <>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-[100] backdrop-blur-sm"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={closeLoginModal}
           />
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl z-[101]"
+            className="relative w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl z-[101]"
           >
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold text-[#1C1C1C]">
@@ -130,7 +130,7 @@ const AuthModal = () => {
               </form>
             </Tabs>
           </motion.div>
-        </>
+        </div>
       )}
     </AnimatePresence>
   );
