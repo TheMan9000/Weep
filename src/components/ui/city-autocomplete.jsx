@@ -9,7 +9,6 @@ export const CityAutocomplete = ({ value, onChange, placeholder, className, requ
   const [filteredCities, setFilteredCities] = useState([]);
   const containerRef = useRef(null);
 
-  // Filter logic
   const handleInput = (e) => {
     const inputVal = e.target.value;
     onChange(inputVal);
@@ -24,7 +23,7 @@ export const CityAutocomplete = ({ value, onChange, placeholder, className, requ
     
     const matches = CITIES.filter(city => 
       city.normalized.includes(normalizedInput)
-    ).slice(0, 10); // Limit to top 10 results for performance
+    ).slice(0, 10);
 
     setFilteredCities(matches);
     setIsOpen(matches.length > 0);
@@ -35,17 +34,15 @@ export const CityAutocomplete = ({ value, onChange, placeholder, className, requ
     setIsOpen(false);
   };
 
-  // Handle Enter key to select top result
   const handleKeyDown = (e) => {
     if (e.key === 'Enter') {
       if (isOpen && filteredCities.length > 0) {
-        e.preventDefault(); // Prevent form submission if inside a form
+        e.preventDefault();
         handleSelect(filteredCities[0].name);
       }
     }
   };
 
-  // Close when clicking outside
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -61,7 +58,7 @@ export const CityAutocomplete = ({ value, onChange, placeholder, className, requ
       <Input
         value={value}
         onChange={handleInput}
-        onKeyDown={handleKeyDown} // Listen for Enter key
+        onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className={cn("bg-white", className)}
         required={required}
@@ -75,7 +72,7 @@ export const CityAutocomplete = ({ value, onChange, placeholder, className, requ
               key={index}
               className={cn(
                 "px-4 py-2 hover:bg-gray-100 cursor-pointer text-sm text-[#1C1C1C] flex items-center gap-2",
-                index === 0 && "bg-gray-50" // Highlight top choice
+                index === 0 && "bg-gray-50"
               )}
               onClick={() => handleSelect(city.name)}
             >

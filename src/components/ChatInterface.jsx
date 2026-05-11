@@ -7,15 +7,13 @@ import { useChat } from '@/contexts/ChatContext';
 import { useUser } from '@/contexts/UserContext';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-// Added otherPartyId prop
 const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, otherPartyId }) => {
   const { messages, sendMessage, fetchMessages, subscribeToChat, cleanupSubscription, loading } = useChat();
   const { user } = useUser();
   const [inputText, setInputText] = useState('');
-  const [activeTab, setActiveTab] = useState('group'); // 'group' | 'private'
+  const [activeTab, setActiveTab] = useState('group'); 
   const messagesEndRef = useRef(null);
 
-  // Initialize Chat
   useEffect(() => {
     if (isOpen && tripId) {
       fetchMessages(tripId);
@@ -24,7 +22,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
     return () => cleanupSubscription();
   }, [isOpen, tripId]);
 
-  // Scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, activeTab, isOpen]);
@@ -42,19 +39,13 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
       }
       
       if (user.id === driverId) {
-        // I am the Driver
         if (otherPartyId) {
-          // I am replying to a specific passenger (e.g. from Manage Ride)
           recipientId = otherPartyId;
         } else {
-          // If I am in the "Inbox" view, I can't currently reply to a specific person 
-          // without selecting a thread (feature not fully built). 
-          // For now, prevent sending or default to a safe behavior.
           console.warn("Driver cannot broadcast private messages. Select a passenger from Manage Ride.");
           return; 
         }
       } else {
-        // I am a Passenger, messaging the Driver
         recipientId = driverId;
       }
     }
@@ -67,38 +58,29 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
     }
   };
 
-  // Filter Messages based on active tab
   const filteredMessages = messages.filter(msg => {
     if (activeTab === 'group') {
-      // Group: Messages with NO recipient
       return !msg.recipient_id; 
     } else {
-      // Private Tab Logic
       const myId = user.id;
 
-      // Case 1: I am the Driver
       if (myId === driverId) {
-         // Sub-case: Viewing specific passenger conversation
          if (otherPartyId) {
             return (
-              (msg.sender_id === otherPartyId && msg.recipient_id === driverId) || // Incoming from them
-              (msg.sender_id === driverId && msg.recipient_id === otherPartyId)    // Outgoing to them
+              (msg.sender_id === otherPartyId && msg.recipient_id === driverId) || 
+              (msg.sender_id === driverId && msg.recipient_id === otherPartyId)   
             );
          }
-         // Sub-case: Viewing All Private Messages (Inbox)
-         // Show messages sent TO me (driver) OR sent BY me (driver) to anyone privately
          return (
             (msg.recipient_id === driverId) || 
             (msg.sender_id === driverId && msg.recipient_id)
          );
       } 
       
-      // Case 2: I am a Passenger
       else {
-        // Show messages between ME and DRIVER
         return (
-          (msg.sender_id === myId && msg.recipient_id === driverId) || // Me -> Driver
-          (msg.sender_id === driverId && msg.recipient_id === myId)    // Driver -> Me
+          (msg.sender_id === myId && msg.recipient_id === driverId) || 
+          (msg.sender_id === driverId && msg.recipient_id === myId)    
         );
       }
     }
@@ -113,7 +95,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
         animate={{ y: 0 }}
         className="bg-white w-full md:max-w-md h-[85vh] md:h-[600px] md:rounded-2xl rounded-t-2xl flex flex-col shadow-xl overflow-hidden"
       >
-        {/* Header */}
         <div className="p-3 border-b flex justify-between items-center bg-white shadow-sm z-10">
            <div className="flex flex-col">
              <h3 className="font-bold text-lg leading-tight">
@@ -129,7 +110,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
           </Button>
         </div>
         
-        {/* Tabs - Always show tabs now, so Driver can switch too */}
         <div className="px-4 pt-2 bg-white border-b">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="w-full grid grid-cols-2">
@@ -143,7 +123,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
           </Tabs>
         </div>
 
-        {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F4F4F5]">
           {loading ? (
              <div className="flex justify-center pt-10"><Loader2 className="w-6 h-6 animate-spin text-gray-400"/></div>
@@ -162,10 +141,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
                       ? 'bg-[#1C1C1C] text-white rounded-br-none' 
                       : 'bg-white border border-gray-200 text-[#1C1C1C] rounded-bl-none'
                   }`}>
-                    {/* Show Sender Name if:
-                        1. It's a Group Chat (and not me)
-                        2. It's the Driver Inbox View (so driver knows which passenger sent it)
-                    */}
                     {(!isMe && (activeTab === 'group' || (user.id === driverId && !otherPartyId))) && (
                        <p className="text-[10px] font-bold text-[#FFD43B] mb-0.5">{msg.sender_name}</p>
                     )}
@@ -181,7 +156,6 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input - Disable if Driver is in "Inbox" mode (no specific recipient) */}
         <form onSubmit={handleSend} className="p-3 border-t bg-white flex gap-2 items-center">
           <Input 
             value={inputText}

@@ -16,13 +16,11 @@ export const RideRequestsProvider = ({ children }) => {
   const { user } = useUser(); 
   const[requests, setRequests] = useState([]);
 
-  // Load from local storage on mount
   useEffect(() => {
     const saved = localStorage.getItem('weep_ride_requests');
     if (saved) setRequests(JSON.parse(saved));
   },[]);
 
-  // Save to local storage whenever requests change
   useEffect(() => {
     localStorage.setItem('weep_ride_requests', JSON.stringify(requests));
   }, [requests]);

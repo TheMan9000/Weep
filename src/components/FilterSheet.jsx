@@ -83,7 +83,6 @@ const FilterSheet = ({ isOpen, setIsOpen, activeFilters, setActiveFilters }) => 
             </header>
 
             <div className="flex-1 overflow-y-auto space-y-6">
-              {/* Ride Comfort */}
               <div className="bg-white p-4 rounded-2xl shadow-sm">
                  <h3 className="font-bold mb-3 text-[#1C1C1C] flex items-center gap-2"><Sparkles className="w-5 h-5 text-[#FFD43B]"/>Ride Comfort</h3>
                  <div className="grid grid-cols-2 gap-4">
@@ -124,7 +123,6 @@ const FilterSheet = ({ isOpen, setIsOpen, activeFilters, setActiveFilters }) => 
                  </div>
               </div>
 
-              {/* Demographics */}
               <div className="bg-white p-4 rounded-2xl shadow-sm">
                  <h3 className="font-bold mb-3 text-[#1C1C1C] flex items-center gap-2"><Users className="w-5 h-5 text-[#FFD43B]"/>Passenger Demographics</h3>
                  <div className="flex items-center space-x-2 mb-4">

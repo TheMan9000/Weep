@@ -14,7 +14,7 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false); // Toggle between Login and Sign Up
+  const [isSignUp, setIsSignUp] = useState(false); 
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -24,12 +24,10 @@ const Login = () => {
       let error;
       
       if (isSignUp) {
-        // Handle Sign Up
         const { error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            // This ensures the user comes back to the root url with the token
             emailRedirectTo: `${window.location.origin}/`, 
           },
         });
@@ -41,7 +39,6 @@ const Login = () => {
           });
         }
       } else {
-        // ... rest of login logic remains the same ...
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
           password,
@@ -56,7 +53,6 @@ const Login = () => {
       if (error) throw error;
 
     } catch (error) {
-      // ... catch block remains the same ...
       toast({
         variant: 'destructive',
         title: 'Error',

@@ -18,7 +18,6 @@ export const BookingsProvider = ({ children }) => {
   const [bookings, setBookings] = useState([]);
 
   const fetchBookings = async () => {
-    // If no user, we shouldn't fetch, but the useEffect below handles the clearing
     if (!user) return;
     
     const { data, error } = await supabase
@@ -66,12 +65,11 @@ export const BookingsProvider = ({ children }) => {
     }
   };
 
-  // UPDATED: React to user changes
   useEffect(() => {
     if (user) {
       fetchBookings();
     } else {
-      setBookings([]); // <--- CRITICAL FIX: Clear bookings immediately on logout
+      setBookings([]);
     }
   }, [user]);
 

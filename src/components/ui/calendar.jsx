@@ -34,7 +34,6 @@ function Calendar({ selected, onSelect, className }) {
         onSelect({ from: selected.from, to: clickedDay });
       }
     } else if (selected.from && selected.to) {
-      // If you select again, it again selects the start date and end date
       onSelect({ from: clickedDay, to: undefined });
     }
   };
@@ -57,7 +56,7 @@ function Calendar({ selected, onSelect, className }) {
 
   const renderDays = () => {
     const days =[];
-    const startDate = startOfWeek(currentMonth, { weekStartsOn: 1 }); // Monday start
+    const startDate = startOfWeek(currentMonth, { weekStartsOn: 1 }); 
 
     for (let i = 0; i < 7; i++) {
       days.push(

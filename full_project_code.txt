@@ -3019,7 +3019,7 @@ const AuthModal = () => {
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [activeTab, setActiveTab] = useState('login');
+  const[activeTab, setActiveTab] = useState('login');
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -3063,19 +3063,19 @@ const AuthModal = () => {
   return (
     <AnimatePresence>
       {isLoginModalOpen && (
-        <>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-[100] backdrop-blur-sm"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={closeLoginModal}
           />
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl z-[101]"
+            className="relative w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl z-[101]"
           >
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold text-[#1C1C1C]">
@@ -3135,7 +3135,7 @@ const AuthModal = () => {
               </form>
             </Tabs>
           </motion.div>
-        </>
+        </div>
       )}
     </AnimatePresence>
   );
@@ -4160,24 +4160,132 @@ export default HeroImage;
 ==========================================
 FILE PATH: src\components\MainLayout.jsx
 ==========================================
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import BottomNav from '@/components/BottomNav';
 import { UserCircle2 } from 'lucide-react';
 import { useUser } from '@/contexts/UserContext'; 
+import { useTrips } from '@/contexts/TripsContext';
+import { useRideRequests } from '@/contexts/RideRequestsContext';
+import { useBookings } from '@/contexts/BookingsContext';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, openLoginModal } = useUser(); 
+  const { trips } = useTrips();
+  const { getUserRideRequests, updateRideRequest } = useRideRequests();
+  const { getUpcomingBookings } = useBookings();
+  const [matchFound, setMatchFound] = useState(null);
 
-  const navLinks = [
+  const navLinks =[
     { to: '/find-ride', label: 'Find a ride' },
     { to: '/offer-ride', label: 'Offer a ride' },
     { to: '/rides', label: 'My rides' },
   ];
 
   const isActive = (path) => location.pathname === path;
+
+  // Check for smart matches for Ride Requests upon load
+  const myRequests = getUserRideRequests();
+  const upcomingBookings = getUpcomingBookings();
+
+  useEffect(() => {
+    if (!user || trips.length === 0 || myRequests.length === 0) return;
+
+    const notifiedMatches = JSON.parse(localStorage.getItem('weep_notified_matches') || '[]');
+    const now = new Date();
+
+    for (const req of myRequests) {
+      // Only process active requests
+      if (req.status && req.status !== 'active') continue;
+
+      let isTooOld = false;
+      if (req.dateRange?.to) {
+        const toDate = new Date(req.dateRange.to);
+        toDate.setHours(23, 59, 59, 999);
+        if (now > toDate) isTooOld = true;
+      } else if (req.dateRange?.from) {
+        const fromDate = new Date(req.dateRange.from);
+        fromDate.setHours(23, 59, 59, 999);
+        if (now > fromDate) isTooOld = true;
+      }
+
+      // Automatically expire request if time has passed
+      if (isTooOld) {
+        updateRideRequest(req.id, { status: 'expired' });
+        continue;
+      }
+
+      // Check if user already booked a suitable ride overlapping with these dates & route
+      const hasOverlappingBooking = upcomingBookings.some(b => {
+        const bDate = new Date(b.date);
+        bDate.setHours(0,0,0,0);
+        
+        const routeMatch = 
+          (b.pickup?.toLowerCase().includes(req.from.toLowerCase()) || b.from?.toLowerCase().includes(req.from.toLowerCase())) &&
+          (b.dropoff?.toLowerCase().includes(req.to.toLowerCase()) || b.to?.toLowerCase().includes(req.to.toLowerCase()));
+
+        if (!routeMatch) return false;
+
+        if (req.dateRange?.from && req.dateRange?.to) {
+            const from = new Date(req.dateRange.from); from.setHours(0,0,0,0);
+            const to = new Date(req.dateRange.to); to.setHours(0,0,0,0);
+            return bDate >= from && bDate <= to;
+        } else if (req.dateRange?.from) {
+            const from = new Date(req.dateRange.from); from.setHours(0,0,0,0);
+            return bDate.getTime() === from.getTime();
+        }
+        return false;
+      });
+
+      // Automatically disable request if they accepted a suitable ride
+      if (hasOverlappingBooking) {
+        updateRideRequest(req.id, { status: 'fulfilled' });
+        continue;
+      }
+
+      const match = trips.find(t => {
+        if (t.status !== 'upcoming' || t.seats < req.seatsNeeded) return false;
+        if (notifiedMatches.includes(`${req.id}-${t.id}`)) return false; // Prevent repeat notification
+
+        const fullRoute =[t.from, ...(t.stops || []), t.to].map(c => c.toLowerCase());
+        const fromIdx = fullRoute.findIndex(c => c.includes(req.from.toLowerCase()));
+        const toIdx = fullRoute.findIndex(c => c.includes(req.to.toLowerCase()));
+        if (fromIdx === -1 || toIdx === -1 || fromIdx >= toIdx) return false;
+
+        const tripDate = new Date(t.date);
+        tripDate.setHours(0,0,0,0);
+        if (req.dateRange?.from) {
+            const fromDate = new Date(req.dateRange.from); fromDate.setHours(0,0,0,0);
+            if (tripDate < fromDate) return false;
+        }
+        if (req.dateRange?.to) {
+            const toDate = new Date(req.dateRange.to); toDate.setHours(0,0,0,0);
+            if (tripDate > toDate) return false;
+        } else if (req.dateRange?.from) {
+            const fromDate = new Date(req.dateRange.from); fromDate.setHours(0,0,0,0);
+            if (tripDate.getTime() !== fromDate.getTime()) return false;
+        }
+
+        if (req.timeRange && t.time) {
+            const[th, tm] = t.time.split(':').map(Number);
+            const tripMin = th * 60 + tm;
+            if (tripMin < req.timeRange[0] || tripMin > req.timeRange[1]) return false;
+        }
+        return true;
+      });
+
+      if (match) {
+        setMatchFound({ request: req, trip: match });
+        localStorage.setItem('weep_notified_matches', JSON.stringify([...notifiedMatches, `${req.id}-${match.id}`]));
+        break; // Show one at a time
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[user, trips, myRequests.length, upcomingBookings.length]);
 
   return (
     <div className="min-h-screen bg-[#F2F2F2] flex flex-col">
@@ -4247,6 +4355,24 @@ const MainLayout = ({ children }) => {
       </main>
 
       <BottomNav />
+
+      <AlertDialog open={!!matchFound} onOpenChange={(isOpen) => { if (!isOpen) setMatchFound(null); }}>
+        <AlertDialogContent>
+           <AlertDialogTitle>We found a ride for you! 🎉</AlertDialogTitle>
+           <AlertDialogDescription>
+              A new trip from <strong className="text-black">{matchFound?.trip.from}</strong> to <strong className="text-black">{matchFound?.trip.to}</strong> on {matchFound?.trip.date} matches your request!
+           </AlertDialogDescription>
+           <div className="flex gap-2 justify-end mt-4">
+              <AlertDialogCancel onClick={() => setMatchFound(null)}>Dismiss</AlertDialogCancel>
+              <AlertDialogAction className="bg-[#1C1C1C] text-white hover:bg-[#1C1C1C]/90" onClick={() => {
+                 navigate(`/trip/${matchFound?.trip.id}`);
+                 setMatchFound(null);
+              }}>
+                 View Trip
+              </AlertDialogAction>
+           </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
@@ -4761,70 +4887,104 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useRideRequests } from '@/contexts/RideRequestsContext';
 import { useToast } from '@/components/ui/use-toast';
-import { X, MapPin, Calendar, Clock, Users, MessageSquare } from 'lucide-react';
+import { X, MapPin, Calendar as CalendarIcon, Clock, Users, MessageSquare } from 'lucide-react';
 import { CityAutocomplete } from '@/components/ui/city-autocomplete';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { Slider } from '@/components/ui/slider';
+import { Checkbox } from '@/components/ui/checkbox';
+import { format } from 'date-fns';
+import { enUS } from 'date-fns/locale';
+import { cn } from '@/lib/utils';
 
 // Simple coordinate mapping for demo purposes
 const CITY_COORDS = {
   'Vilnius': [54.6872, 25.2797],
   'Kaunas': [54.8985, 23.9036],
-  'Klaipėda': [55.7033, 21.1443],
-  'Šiauliai': [55.9349, 23.3137],
-  'Panevėžys': [55.7348, 24.3575],
-  'Alytus': [54.3963, 24.0414],
-  'Marijampolė': [54.5599, 23.3541],
-  'Mažeikiai': [56.3167, 22.3333],
-  'Jonava': [55.0833, 24.2833],
-  'Utena': [55.5000, 25.6000]
+  'Klaipėda':[55.7033, 21.1443],
+  'Šiauliai':[55.9349, 23.3137],
+  'Panevėžys':[55.7348, 24.3575],
+  'Alytus':[54.3963, 24.0414],
+  'Marijampolė':[54.5599, 23.3541],
+  'Mažeikiai':[56.3167, 22.3333],
+  'Jonava':[55.0833, 24.2833],
+  'Utena':[55.5000, 25.6000]
 };
 
-const RideRequestModal = ({ isOpen, onClose, defaultValues }) => {
-  const { addRideRequest } = useRideRequests();
+const formatTime = (minutes) => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+};
+
+const RideRequestModal = ({ isOpen, onClose, defaultValues, isEditMode = false, existingRequest = null }) => {
+  const { addRideRequest, updateRideRequest } = useRideRequests();
   const { toast } = useToast();
+  const[isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [formData, setFormData] = useState({
     from: '',
     to: '',
-    date: '',
-    time: '',
+    dateRange: undefined,
+    timeRange:[0, 1439],
     seatsNeeded: 1,
-    note: ''
+    note: '',
+    emailNotify: true
   });
 
   useEffect(() => {
-    if (isOpen && defaultValues) {
-      setFormData(prev => ({
-        ...prev,
-        ...defaultValues,
-        seatsNeeded: 1
-      }));
+    if (isOpen) {
+      if (isEditMode && existingRequest) {
+        setFormData({
+          ...existingRequest,
+          dateRange: existingRequest.dateRange ? {
+             from: new Date(existingRequest.dateRange.from),
+             to: existingRequest.dateRange.to ? new Date(existingRequest.dateRange.to) : undefined
+          } : undefined
+        });
+      } else if (defaultValues) {
+        setFormData(prev => ({
+          ...prev,
+          ...defaultValues,
+          dateRange: defaultValues.dateRange ? (typeof defaultValues.dateRange === 'string' ? { from: new Date(defaultValues.dateRange) } : defaultValues.dateRange) : undefined
+        }));
+      }
     }
-  }, [isOpen, defaultValues]);
+  },[isOpen, defaultValues, isEditMode, existingRequest]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    if (!formData.from || !formData.to || !formData.date) {
+    if (!formData.from || !formData.to || !formData.dateRange?.from) {
       toast({
         title: 'Missing fields',
-        description: 'Please fill in all required fields',
+        description: 'Please fill in all required fields (From, To, and Date)',
         variant: 'destructive'
       });
       return;
     }
 
-    // Attempt to get coordinates for map
     const fromCoords = CITY_COORDS[Object.keys(CITY_COORDS).find(c => formData.from.toLowerCase().includes(c.toLowerCase()))] || [55.1694, 23.8813];
-    const toCoords = CITY_COORDS[Object.keys(CITY_COORDS).find(c => formData.to.toLowerCase().includes(c.toLowerCase()))] || [54.6872, 25.2797];
+    const toCoords = CITY_COORDS[Object.keys(CITY_COORDS).find(c => formData.to.toLowerCase().includes(c.toLowerCase()))] ||[54.6872, 25.2797];
 
-    addRideRequest({
+    const requestToSave = {
       ...formData,
+      dateRange: formData.dateRange ? {
+        from: formData.dateRange.from ? formData.dateRange.from.toISOString() : undefined,
+        to: formData.dateRange.to ? formData.dateRange.to.toISOString() : undefined
+      } : undefined,
       coords: { from: fromCoords, to: toCoords }
-    });
+    };
 
-    toast({
-      title: '🎉 Request posted!',
-      description: 'Your ride request is now visible to drivers.',
-    });
+    if (isEditMode && existingRequest) {
+      updateRideRequest(existingRequest.id, requestToSave);
+      toast({ title: 'Request updated!' });
+    } else {
+      addRideRequest(requestToSave);
+      toast({
+        title: '🎉 Request posted!',
+        description: 'Your ride request is now visible to drivers.',
+      });
+    }
 
     onClose();
   };
@@ -4849,7 +5009,9 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues }) => {
           >
             <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 max-w-md w-full mx-auto md:max-h-[90vh] overflow-y-auto pointer-events-auto shadow-2xl">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-bold text-[#1C1C1C]">Request a Ride</h2>
+                <h2 className="text-2xl font-bold text-[#1C1C1C]">
+                  {isEditMode ? 'Edit Ride Request' : 'Request a Ride'}
+                </h2>
                 <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
                   <X className="w-6 h-6 text-[#1C1C1C]" />
                 </button>
@@ -4883,30 +5045,44 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <div className="space-y-2">
                     <Label className="flex items-center gap-2 font-semibold">
-                      <Calendar className="w-4 h-4" /> Date
+                      <CalendarIcon className="w-4 h-4" /> Travel Dates
                     </Label>
-                    <Input
-                      type="date"
-                      min={new Date().toISOString().split('T')[0]} // Date Restriction
-                      value={formData.date}
-                      onChange={(e) => setFormData({...formData, date: e.target.value})}
-                      className="bg-gray-50"
-                      required
-                    />
+                    <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+                      <PopoverTrigger asChild>
+                         <Button variant="outline" className={cn("w-full justify-start text-left font-normal h-10 bg-gray-50 border-none", !formData.dateRange && "text-muted-foreground")}>
+                            {formData.dateRange?.from ? (
+                                formData.dateRange.to ? (
+                                    `${format(formData.dateRange.from, "LLL dd", { locale: enUS })} - ${format(formData.dateRange.to, "LLL dd", { locale: enUS })}`
+                                ) : format(formData.dateRange.from, "LLL dd", { locale: enUS })
+                            ) : <span>Select travel dates</span>}
+                         </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 border-none shadow-xl rounded-2xl z-[110]" align="start">
+                         <Calendar selected={formData.dateRange} onSelect={(val) => setFormData({...formData, dateRange: val})} />
+                         <div className="p-3 bg-white border-t rounded-b-2xl flex gap-2">
+                             <Button type="button" variant="outline" className="flex-1 rounded-xl border-gray-200" onClick={() => { setFormData(p => ({...p, dateRange: undefined})); setIsCalendarOpen(false); }}>Clear</Button>
+                             <Button type="button" className="flex-1 bg-[#1C1C1C] text-white rounded-xl" onClick={() => setIsCalendarOpen(false)}>Done</Button>
+                         </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                   <div className="space-y-2">
-                    <Label className="flex items-center gap-2 font-semibold">
-                      <Clock className="w-4 h-4" /> Time
-                    </Label>
-                    <Input
-                      type="time"
-                      value={formData.time}
-                      onChange={(e) => setFormData({...formData, time: e.target.value})}
-                      className="bg-gray-50"
-                      required
+                    <div className="flex justify-between">
+                       <Label className="flex items-center gap-2 font-semibold"><Clock className="w-4 h-4" /> Time Window</Label>
+                       <span className="text-xs font-mono text-gray-500 bg-gray-100 px-2 rounded font-bold">
+                           {formatTime(formData.timeRange[0])} - {formatTime(formData.timeRange[1])}
+                       </span>
+                    </div>
+                    <Slider
+                       defaultValue={[0, 1439]}
+                       max={1439}
+                       step={30}
+                       value={formData.timeRange}
+                       onValueChange={(val) => setFormData({...formData, timeRange: val})}
+                       className="py-2 px-1"
                     />
                   </div>
                 </div>
@@ -4952,6 +5128,13 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues }) => {
                   />
                 </div>
 
+                <div className="flex items-start space-x-3 bg-blue-50/50 p-3 rounded-xl mt-4">
+                   <Checkbox id="emailNotify" checked={formData.emailNotify} onCheckedChange={(val) => setFormData({...formData, emailNotify: val})} className="mt-1" />
+                   <Label htmlFor="emailNotify" className="text-sm font-medium leading-tight cursor-pointer text-blue-900">
+                       Notify me via email when a driver offers a trip matching these details.
+                   </Label>
+                </div>
+
                 <div className="pt-4 flex gap-3">
                   <Button
                     type="button"
@@ -4965,7 +5148,7 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues }) => {
                     type="submit"
                     className="flex-1 bg-[#1C1C1C] text-white hover:bg-[#1C1C1C]/90 rounded-full h-12 font-semibold"
                   >
-                    Post Request
+                    {isEditMode ? 'Save Changes' : 'Post Request'}
                   </Button>
                 </div>
               </form>
@@ -5447,7 +5630,7 @@ FILE PATH: src\contexts\RideRequestsContext.jsx
 ==========================================
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { getCityCoords } from '@/lib/city-coords';
-import { useUser } from '@/contexts/UserContext'; // Import user context
+import { useUser } from '@/contexts/UserContext'; 
 
 const RideRequestsContext = createContext();
 
@@ -5461,19 +5644,30 @@ export const useRideRequests = () => {
 
 export const RideRequestsProvider = ({ children }) => {
   const { user } = useUser(); 
-  const [requests, setRequests] = useState([]);
+  const[requests, setRequests] = useState([]);
+
+  // Load from local storage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('weep_ride_requests');
+    if (saved) setRequests(JSON.parse(saved));
+  },[]);
+
+  // Save to local storage whenever requests change
+  useEffect(() => {
+    localStorage.setItem('weep_ride_requests', JSON.stringify(requests));
+  }, [requests]);
 
   useEffect(() => {
     if (!user) {
-        setRequests(prev => prev.filter(r => r.user !== 'Me')); 
+        setRequests(prev => prev.filter(r => r.user !== 'Me' && r.user !== undefined)); 
     }
-  }, [user]);
+  },[user]);
 
   const addRideRequest = (request) => {
     const newRequest = {
       ...request,
       id: Date.now().toString(),
-      user: 'Me', 
+      user: user?.id || 'Me', 
       status: 'active',
       coords: { 
           from: getCityCoords(request.from), 
@@ -5481,19 +5675,34 @@ export const RideRequestsProvider = ({ children }) => {
       },
       createdAt: new Date().toISOString()
     };
-    setRequests(prev => [...prev, newRequest]);
+    setRequests(prev =>[...prev, newRequest]);
     return newRequest;
   };
 
+  const updateRideRequest = (id, updatedData) => {
+    setRequests(prev => prev.map(r => r.id === id ? { 
+      ...r, 
+      ...updatedData, 
+      coords: { 
+        from: getCityCoords(updatedData.from || r.from), 
+        to: getCityCoords(updatedData.to || r.to) 
+      } 
+    } : r));
+  };
+
+  const deleteRideRequest = (id) => {
+    setRequests(prev => prev.filter(r => r.id !== id));
+  };
+
   const getUserRideRequests = () => {
-    if (!user) return [];
-    return requests.filter(r => r.user === 'Me');
+    if (!user) return[];
+    return requests.filter(r => r.user === user.id || r.user === 'Me');
   };
   
   const getAllRequests = () => requests;
 
   return (
-    <RideRequestsContext.Provider value={{ requests, addRideRequest, getUserRideRequests, getAllRequests }}>
+    <RideRequestsContext.Provider value={{ requests, addRideRequest, updateRideRequest, deleteRideRequest, getUserRideRequests, getAllRequests }}>
       {children}
     </RideRequestsContext.Provider>
   );
@@ -9319,10 +9528,11 @@ import { supabase } from '@/lib/supabase';
 import ChatInterface from '@/components/ChatInterface';
 import BookingDetailsModal from '@/components/BookingDetailsModal';
 import DriverTripDetailsModal from '@/components/DriverTripDetailsModal';
-// Fixed: Added Euro to imports
-import { Calendar, Clock, Users, MessageCircle, Car, User, ChevronRight, Loader2, ArrowRight, Trash2, Info, Euro } from 'lucide-react';
+import RideRequestModal from '@/components/RideRequestModal';
+import { format } from "date-fns";
+import { Calendar, Clock, Users, MessageCircle, Car, User, ChevronRight, Loader2, ArrowRight, Trash2, Info, Euro, X, Play, Pause } from 'lucide-react';
 
-const RouteWithAvailability = ({ trip, bookings = [] }) => {
+const RouteWithAvailability = ({ trip, bookings =[] }) => {
     const fullRoute = [trip.origin, ...(trip.stops || []), trip.destination];
     const totalCapacity = trip.seats_total || 4;
     const segmentOccupancy = new Array(fullRoute.length - 1).fill(0);
@@ -9368,27 +9578,38 @@ const RouteWithAvailability = ({ trip, bookings = [] }) => {
     );
 };
 
+const formatTime = (minutes) => {
+    if (typeof minutes !== 'number') return 'Any';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+};
+
 const MyRides = () => {
   const navigate = useNavigate();
   const { user } = useUser();
   const { getUpcomingBookings, getPastBookings, getBookingsForTrip } = useBookings();
   const { deleteTrip } = useTrips();
+  const { getUserRideRequests, deleteRideRequest, updateRideRequest } = useRideRequests();
   
   const bookings = getUpcomingBookings();
   const pastBookings = getPastBookings();
+  const myRequests = getUserRideRequests();
 
   const [driverUpcoming, setDriverUpcoming] = useState([]);
-  const [driverHistory, setDriverHistory] = useState([]);
+  const[driverHistory, setDriverHistory] = useState([]);
   const [loadingTrips, setLoadingTrips] = useState(false);
   
   const [activeTab, setActiveTab] = useState('passenger');
-  const [driverSubTab, setDriverSubTab] = useState('upcoming');
-  const [passengerSubTab, setPassengerSubTab] = useState('upcoming');
+  const[driverSubTab, setDriverSubTab] = useState('upcoming');
+  const[passengerSubTab, setPassengerSubTab] = useState('upcoming');
 
   const [selectedBooking, setSelectedBooking] = useState(null);
-  const [selectedDriverTrip, setSelectedDriverTrip] = useState(null);
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const[selectedDriverTrip, setSelectedDriverTrip] = useState(null);
+  const[bookingModalOpen, setBookingModalOpen] = useState(false);
   const [driverModalOpen, setDriverModalOpen] = useState(false);
+  const[requestModalOpen, setRequestModalOpen] = useState(false);
+  const[requestToEdit, setRequestToEdit] = useState(null);
   const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
 
   useEffect(() => {
@@ -9406,7 +9627,7 @@ const MyRides = () => {
         
         const now = new Date();
         const upcoming = [];
-        const history = [];
+        const history =[];
 
         // Enhance with bookings for calc
         const enhanced = await Promise.all(tripsData.map(async t => {
@@ -9426,7 +9647,7 @@ const MyRides = () => {
       } catch (error) { console.error(error); } finally { setLoadingTrips(false); }
     };
     fetchMyDriverTrips();
-  }, [user, activeTab]);
+  },[user, activeTab]);
 
   const openChat = (e, tripId, driverId, otherPartyName) => {
     e.stopPropagation(); 
@@ -9441,6 +9662,22 @@ const MyRides = () => {
   const handleDriverTripClick = (trip) => {
       if (trip.status === 'upcoming') navigate(`/rides/${trip.id}/manage`);
       else { setSelectedDriverTrip(trip); setDriverModalOpen(true); }
+  };
+
+  const handleEditRequest = (req) => {
+      setRequestToEdit(req);
+      setRequestModalOpen(true);
+  };
+
+  const handleToggleRequestStatus = (e, req) => {
+      e.stopPropagation();
+      const newStatus = req.status === 'active' ? 'paused' : 'active';
+      updateRideRequest(req.id, { status: newStatus });
+  };
+
+  const handleDeleteRequest = (e, id) => {
+      e.stopPropagation();
+      deleteRideRequest(id);
   };
 
   return (
@@ -9459,6 +9696,7 @@ const MyRides = () => {
                <Tabs value={passengerSubTab} onValueChange={setPassengerSubTab}>
                  <TabsList className="bg-transparent p-0 mb-4 justify-start w-full border-b border-gray-100">
                     <TabsTrigger value="upcoming" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white">Upcoming</TabsTrigger>
+                    <TabsTrigger value="requests" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white ml-2">My Requests</TabsTrigger>
                     <TabsTrigger value="history" className="rounded-full border px-4 py-2 text-xs font-bold data-[state=active]:bg-black data-[state=active]:text-white ml-2">History</TabsTrigger>
                  </TabsList>
                  <TabsContent value="upcoming">
@@ -9487,6 +9725,51 @@ const MyRides = () => {
                              </div>
                         </div>
                     )) : <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200 text-gray-400">No upcoming rides.</div>}
+                 </TabsContent>
+                 <TabsContent value="requests">
+                    {myRequests.length > 0 ? myRequests.map(req => (
+                        <div key={req.id} className="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-gray-100">
+                            <div className="flex justify-between items-start mb-2">
+                               <h3 className="font-bold text-lg flex items-center gap-2">
+                                   {req.from} <ArrowRight className="w-4 h-4 text-gray-400"/> {req.to}
+                               </h3>
+                               <span className={`text-xs px-2 py-1 rounded-full font-bold ${
+                                  req.status === 'active' ? 'bg-blue-50 text-blue-600' :
+                                  req.status === 'paused' ? 'bg-gray-100 text-gray-600' :
+                                  req.status === 'fulfilled' ? 'bg-green-50 text-green-600' :
+                                  'bg-red-50 text-red-600'
+                               }`}>
+                                  {req.status === 'active' ? 'Active' :
+                                   req.status === 'paused' ? 'Paused' :
+                                   req.status === 'fulfilled' ? 'Fulfilled' : 'Expired'}
+                               </span>
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-xl">
+                                <span><Calendar className="w-3 h-3 inline mr-1"/>
+                                   {req.dateRange?.from ? format(new Date(req.dateRange.from), "MMM dd") : 'Any'}
+                                   {req.dateRange?.to ? ` - ${format(new Date(req.dateRange.to), "MMM dd")}` : ''}
+                                </span>
+                                <span><Clock className="w-3 h-3 inline mr-1"/>
+                                   {req.timeRange ? `${formatTime(req.timeRange[0])} - ${formatTime(req.timeRange[1])}` : 'Any'}
+                                </span>
+                                <span><Users className="w-3 h-3 inline mr-1"/> {req.seatsNeeded}</span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                               <Button variant="outline" className="flex-1 rounded-xl" onClick={() => handleEditRequest(req)}>
+                                   Edit
+                               </Button>
+                               {(req.status === 'active' || req.status === 'paused') && (
+                                  <Button variant="outline" className="flex-1 rounded-xl" onClick={(e) => handleToggleRequestStatus(e, req)}>
+                                      {req.status === 'active' ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
+                                      {req.status === 'active' ? 'Pause' : 'Resume'}
+                                  </Button>
+                               )}
+                               <Button variant="ghost" className="flex-1 rounded-xl text-red-600 hover:text-red-700 hover:bg-red-50" onClick={(e) => handleDeleteRequest(e, req.id)}>
+                                   <Trash2 className="w-4 h-4 mr-2" /> Delete
+                               </Button>
+                            </div>
+                        </div>
+                    )) : <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200 text-gray-400">No active requests.</div>}
                  </TabsContent>
                  <TabsContent value="history">
                     {pastBookings.length > 0 ? pastBookings.map(booking => (
@@ -9547,6 +9830,12 @@ const MyRides = () => {
       <BookingDetailsModal isOpen={bookingModalOpen} onClose={() => setBookingModalOpen(false)} booking={selectedBooking} />
       <DriverTripDetailsModal isOpen={driverModalOpen} onClose={() => setDriverModalOpen(false)} trip={selectedDriverTrip} />
       <ChatInterface isOpen={chatConfig.isOpen} onClose={() => setChatConfig({ ...chatConfig, isOpen: false })} tripId={chatConfig.tripId} driverId={chatConfig.driverId} otherPartyName={chatConfig.otherPartyName} />
+      <RideRequestModal
+          isOpen={requestModalOpen}
+          onClose={() => setRequestModalOpen(false)}
+          isEditMode={true}
+          existingRequest={requestToEdit}
+      />
     </MainLayout>
     </>
   );

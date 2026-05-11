@@ -16,7 +16,6 @@ import { format } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 
-// Simple coordinate mapping for demo purposes
 const CITY_COORDS = {
   'Vilnius': [54.6872, 25.2797],
   'Kaunas': [54.8985, 23.9036],

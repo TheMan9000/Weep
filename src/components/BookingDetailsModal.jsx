@@ -15,12 +15,11 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
 
   if (!booking) return null;
 
-  // Construct edit context carefully to ensure all route data exists
   const tripContextForEdit = {
       ...booking.trip,
-      from: booking.trip?.origin || booking.from, // Fallback to booking data if trip data missing
+      from: booking.trip?.origin || booking.from, 
       to: booking.trip?.destination || booking.to,
-      stops: booking.trip?.stops || [], // Ensure stops array exists
+      stops: booking.trip?.stops || [], 
       id: booking.trip_id,
       bookingId: booking.id,
       seats: booking.seats,
@@ -62,7 +61,6 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
                     <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-full"><X className="w-6 h-6 text-[#1C1C1C]" /></button>
                 </div>
                 
-                {/* Visual of specific segment */}
                 <div className="bg-gray-50 p-4 rounded-2xl mb-6 flex items-start gap-4">
                     <div className="flex flex-col items-center gap-1 mt-1">
                         <div className="w-3 h-3 rounded-full bg-green-500 border-2 border-green-500"/>
@@ -94,7 +92,6 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
         </>
       )}
 
-      {/* Re-use the smart booking modal for editing */}
       <BookingModal 
         isOpen={isEditModalOpen} 
         onClose={() => setIsEditModalOpen(false)} 

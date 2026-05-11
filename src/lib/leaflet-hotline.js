@@ -6,7 +6,6 @@ import L from 'leaflet';
  * Adapted for ES Modules
  */
 
-// Core renderer
 var Hotline = function (canvas) {
     if (!(this instanceof Hotline)) { return new Hotline(canvas); }
 
@@ -147,7 +146,6 @@ Hotline.prototype = {
                 pointStart = path[j - 1];
                 pointEnd = path[j];
 
-                // Create a gradient for each segment, pick start end end colors from palette gradient
                 gradient = ctx.createLinearGradient(pointStart.x, pointStart.y, pointEnd.x, pointEnd.y);
                 gradientStartRGB = this.getRGBForValue(pointStart.z);
                 gradientEndRGB = this.getRGBForValue(pointEnd.z);

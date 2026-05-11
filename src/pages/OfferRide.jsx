@@ -48,7 +48,6 @@ const OfferRide = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Updated Validation to include price and seats
     if (!formData.from || !formData.to || !formData.date || !formData.time || !formData.price || !formData.seats) {
       toast({ variant: 'destructive', title: 'Missing Fields', description: 'Please fill in all required fields' });
       return;
@@ -89,11 +88,9 @@ const OfferRide = () => {
               <div className="bg-white rounded-3xl p-6 md:p-8 shadow-lg">
                 <form onSubmit={handleSubmit} className="space-y-6">
                   
-                  {/* Route Section */}
                   <div className="space-y-4">
                     <Label className="text-lg font-bold">Route</Label>
                     <div className="relative pl-8 space-y-4 border-l-2 border-dashed border-gray-200 ml-3">
-                        {/* Start */}
                         <div className="relative">
                             <div className="absolute -left-[41px] top-3 w-4 h-4 bg-green-500 rounded-full border-2 border-white shadow-sm" />
                             <CityAutocomplete 
@@ -105,7 +102,6 @@ const OfferRide = () => {
                             />
                         </div>
 
-                        {/* Stops */}
                         {formData.stops.map((stop, index) => (
                             <div key={index} className="relative flex gap-2 items-center">
                                 <div className="absolute -left-[41px] top-3 w-4 h-4 bg-yellow-400 rounded-full border-2 border-white shadow-sm" />
@@ -122,12 +118,10 @@ const OfferRide = () => {
                             </div>
                         ))}
 
-                        {/* Add Stop Button */}
                         <Button type="button" variant="outline" onClick={addStop} className="h-10 text-sm rounded-full">
                             <Plus className="w-4 h-4 mr-2" /> Add Stop
                         </Button>
 
-                        {/* End */}
                         <div className="relative">
                             <div className="absolute -left-[41px] top-3 w-4 h-4 bg-red-500 rounded-full border-2 border-white shadow-sm" />
                             <CityAutocomplete 
@@ -162,7 +156,6 @@ const OfferRide = () => {
                         value={formData.seats} 
                         onChange={(e) => {
                             const val = e.target.value;
-                            // Fix: Check for empty string to prevent NaN
                             setFormData({ ...formData, seats: val === '' ? '' : parseInt(val) })
                         }} 
                         className="rounded-xl h-12 bg-gray-50" 

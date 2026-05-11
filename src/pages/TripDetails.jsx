@@ -4,7 +4,7 @@ import { Helmet } from 'react-helmet';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useTrips } from '@/contexts/TripsContext';
-import { useUser } from '@/contexts/UserContext'; // Import useUser
+import { useUser } from '@/contexts/UserContext';
 import ChatInterface from '@/components/ChatInterface';
 import BookingModal from '@/components/BookingModal';
 import { 
@@ -16,24 +16,21 @@ const TripDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { getTrip } = useTrips();
-  const { user, requireAuth } = useUser(); // Get requireAuth
+  const { user, requireAuth } = useUser(); 
   const { toast } = useToast();
 
   const [trip, setTrip] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Modal States
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isBookingModalOpen, setBookingModalOpen] = useState(false);
 
   useEffect(() => {
-    // Simulate fetching or finding the trip from context
     const foundTrip = getTrip(id);
     if (foundTrip) {
       setTrip(foundTrip);
       setLoading(false);
     } else {
-      // If context hasn't loaded yet, it might be waiting for fetchTrips
       setLoading(false); 
     }
   }, [id, getTrip]);
@@ -74,7 +71,6 @@ const TripDetails = () => {
         <meta name="description" content={`${trip.from} to ${trip.to}`} />
       </Helmet>
       <div className="min-h-screen bg-[#F2F2F2] pb-32">
-        {/* Header */}
         <div className="bg-[#FFD43B] px-6 py-6 flex items-center gap-4 shadow-md sticky top-0 z-10">
           <button onClick={() => navigate(-1)} className="p-1 hover:bg-black/5 rounded-full">
             <ArrowLeft className="w-6 h-6 text-[#1C1C1C]" />
@@ -82,15 +78,12 @@ const TripDetails = () => {
           <h1 className="text-xl font-bold text-[#1C1C1C]">Trip Details</h1>
         </div>
 
-        {/* Decorative Map Placeholder */}
         <div className="bg-white h-48 flex items-center justify-center text-[#1C1C1C]/10 border-b border-[#1C1C1C]/5">
           <MapPin className="w-20 h-20" />
         </div>
 
         <div className="px-4 md:px-6 py-6 space-y-6 max-w-2xl mx-auto -mt-6 relative z-0">
-          {/* Main Trip Card */}
           <div className="bg-white rounded-3xl p-6 shadow-md">
-            {/* Driver Header */}
             <div className="flex items-start gap-4 mb-6 border-b border-gray-100 pb-6">
               <div className="relative">
                 <img
@@ -121,7 +114,6 @@ const TripDetails = () => {
               </div>
             </div>
 
-            {/* Trip Specs */}
             <div className="space-y-5">
               <div className="flex items-start gap-4">
                 <div className="flex flex-col items-center gap-1 pt-1">
@@ -172,7 +164,6 @@ const TripDetails = () => {
           </div>
         </div>
 
-        {/* Fixed Footer */}
         <div className="fixed bottom-0 left-0 right-0 bg-white p-4 md:p-6 shadow-[0_-5px_20px_rgba(0,0,0,0.05)] z-20">
           <div className="max-w-2xl mx-auto flex flex-col gap-3">
             <Button
@@ -193,7 +184,6 @@ const TripDetails = () => {
         </div>
       </div>
 
-      {/* Modals */}
       <ChatInterface 
         isOpen={isChatOpen}
         onClose={() => setIsChatOpen(false)}

@@ -32,19 +32,13 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
       } else {
         setSeats(1);
         
-        // CHECK: If the 'ride' object passed a specific pickup (e.g., from Map popup)
-        // prioritize that.
         if (ride.pickup) {
             setPickupCity(ride.pickup);
-            // Auto-select dropoff as final destination if not set, 
-            // or if pickup is the last stop (which shouldn't happen via booking logic but safety first)
             setDropoffCity(ride.to); 
         } else if ((ride.stops || []).length === 0) {
-            // Direct trip
             setPickupCity(ride.from);
             setDropoffCity(ride.to);
         } else {
-            // Multi-stop trip, interactive selection
             setPickupCity('');
             setDropoffCity('');
         }
@@ -61,15 +55,12 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
   const segmentsTravelled = isValidSegment ? (endIndex - startIndex) : totalSegments;
   const pricePerSegment = ride ? ride.price / totalSegments : 0;
   
-  // If user hasn't selected yet, show base price range or 0
   const unitPrice = isValidSegment ? (pricePerSegment * segmentsTravelled).toFixed(2) : "0.00";
   const totalPrice = isValidSegment ? (unitPrice * seats).toFixed(2) : "0.00";
 
-  // Seat Calculation Logic
   useEffect(() => {
     if (!ride) return;
     
-    // If we haven't selected a valid route yet, use max capacity just for display
     if (!isValidSegment) {
         setAvailableForSegment(ride.seats || 0);
         return;
@@ -80,7 +71,7 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
       const segmentUsage = new Array(totalSegments).fill(0);
 
       allBookings.forEach(b => {
-        if (existingBooking && b.id === existingBooking.id) return; // Don't count self if editing
+        if (existingBooking && b.id === existingBooking.id) return;
 
         const bStart = fullRoute.indexOf(b.pickup_location || ride.from);
         const bEnd = fullRoute.indexOf(b.dropoff_location || ride.to);
@@ -109,31 +100,26 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
   const finalLimit = Math.max(1, availableForSegment);
 
   const handleStopClick = (city) => {
-      // If we already have a full valid segment, reset and start over with the clicked city as pickup
       if (pickupCity && dropoffCity) {
           setPickupCity(city);
           setDropoffCity('');
           return;
       }
 
-      // If no pickup yet, set pickup
       if (!pickupCity) {
           setPickupCity(city);
           return;
       }
 
-      // If pickup is set, check if clicked city is AFTER pickup
       const pIndex = fullRoute.indexOf(pickupCity);
       const cIndex = fullRoute.indexOf(city);
 
       if (cIndex > pIndex) {
           setDropoffCity(city);
       } else if (cIndex < pIndex) {
-          // If clicked before pickup, assume they want to change pickup
           setPickupCity(city);
           setDropoffCity('');
       } else {
-          // Clicked same city, deselect
           setPickupCity('');
           setDropoffCity('');
       }
@@ -183,7 +169,6 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
 
               <div className="space-y-6 mb-6">
                 
-                {/* Route Visualizer / Selector */}
                 <div className="bg-gray-50 p-6 rounded-2xl">
                     <div className="flex items-center gap-2 mb-4 font-semibold text-[#1C1C1C]">
                         <MapPin className="w-5 h-5 text-[#FFD43B]" /> 
@@ -191,7 +176,6 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
                     </div>
                     
                     <div className="relative pl-2">
-                        {/* Connecting Line - Gradient Added Here too for consistency */}
                         <div className="absolute top-2 bottom-4 left-[11px] w-0.5 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500" />
                         
                         <div className="space-y-4">
@@ -201,14 +185,12 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
                                 const isSelectedPickup = city === pickupCity;
                                 const isSelectedDropoff = city === dropoffCity;
                                 
-                                // Logic for "active" segment (between pickup and dropoff)
                                 const cIndex = index;
                                 const pIndex = fullRoute.indexOf(pickupCity);
                                 const dIndex = fullRoute.indexOf(dropoffCity);
                                 const isInRange = pIndex !== -1 && dIndex !== -1 && cIndex > pIndex && cIndex < dIndex;
 
-                                // Dot Color Logic
-                                let dotColor = "bg-white border-yellow-400"; // Middle Default
+                                let dotColor = "bg-white border-yellow-400"; 
                                 if (isStart) dotColor = "bg-white border-green-500";
                                 if (isEnd) dotColor = "bg-white border-red-500";
 
@@ -253,7 +235,6 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
                     )}
                 </div>
 
-                {/* Seat & Price Section - Only active if valid segment */}
                 <div className={cn("pt-4 border-t border-[#1C1C1C]/10 transition-opacity", !isValidSegment && "opacity-50 pointer-events-none")}>
                   <div className="flex items-center justify-between mb-4">
                     <span className="font-semibold text-[#1C1C1C]">Seats</span>

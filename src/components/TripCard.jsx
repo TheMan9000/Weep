@@ -54,9 +54,7 @@ const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked 
         {getStatusBadge()}
       </div>
 
-      {/* VISUAL STOPS TIMELINE */}
       <div className="mb-5 relative pl-2">
-        {/* GRADIENT LINE CHANGE */}
         <div className="absolute top-2 bottom-4 left-[5px] w-0.5 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500" />
         <div className="space-y-3">
             {fullRoute.map((stop, index) => {

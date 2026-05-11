@@ -38,13 +38,11 @@ const ManageRide = () => {
   const [passengers, setPassengers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Modal States
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUser, setChatUser] = useState(null);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [removePassengerDialog, setRemovePassengerDialog] = useState({ open: false, name: '', id: null });
   
-  // EDIT STATE
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editData, setEditData] = useState({
@@ -148,7 +146,6 @@ const ManageRide = () => {
     e.preventDefault();
     setIsSaving(true);
     
-    // VALIDATION
     const now = new Date();
     const selectedDate = new Date(`${editData.date}T${editData.time}`);
     
@@ -296,7 +293,6 @@ const ManageRide = () => {
             </div>
 
             <div className="mb-6 relative pl-1 py-2">
-                {/* GRADIENT LINE CHANGE */}
                 <div className="absolute top-2 bottom-2 left-[5px] w-0.5 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500" />
                 <div className="flex flex-col gap-3">
                     {fullRoute.map((stop, index) => {
@@ -442,7 +438,6 @@ const ManageRide = () => {
           </div>
         </div>
 
-        {/* ... (Modals remain same) ... */}
         <AnimatePresence>
           {isEditModalOpen && (
             <>
@@ -470,18 +465,15 @@ const ManageRide = () => {
 
                   <form onSubmit={handleSaveChanges} className="space-y-6">
                     
-                    {/* Route Editor */}
                     <div className="space-y-4">
                         <Label className="font-bold">Route & Stops</Label>
                         <div className="relative pl-6 border-l-2 border-dashed border-gray-200 ml-2 space-y-3">
-                             {/* Start */}
                             <div className="relative">
                                 <div className="absolute -left-[31px] top-3 w-3 h-3 bg-green-500 rounded-full border-2 border-white" />
                                 <Label className="text-xs text-gray-500">Origin</Label>
                                 <CityAutocomplete value={editData.origin} onChange={(val) => setEditData({...editData, origin: val})} className="h-10" />
                             </div>
 
-                            {/* Stops */}
                             {editData.stops.map((stop, index) => (
                                 <div key={index} className="relative">
                                     <div className="absolute -left-[31px] top-3 w-3 h-3 bg-yellow-400 rounded-full border-2 border-white" />
@@ -499,7 +491,6 @@ const ManageRide = () => {
                                 <Plus className="w-3 h-3 mr-1" /> Add Stop
                             </Button>
 
-                            {/* End */}
                             <div className="relative">
                                 <div className="absolute -left-[31px] top-3 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
                                 <Label className="text-xs text-gray-500">Destination</Label>

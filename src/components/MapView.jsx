@@ -14,13 +14,11 @@ const SafeHotline = ({ positions, palette, weight, outlineWidth, selected }) => 
     useEffect(() => {
         if (!map || !positions || positions.length < 2) return;
 
-        // Ensure L.hotline exists before trying to use it
         if (!L.hotline) {
             console.error("Leaflet Hotline plugin not loaded");
             return;
         }
 
-        // The plugin looks for 'alt' for the gradient value
         const hotlineData = positions.map(p => {
             const latlng = L.latLng(p[0], p[1]);
             latlng.alt = p[2]; 
@@ -48,7 +46,6 @@ const SafeHotline = ({ positions, palette, weight, outlineWidth, selected }) => 
     return null;
 };
 
-// Fix for default icon issue with webpack
 delete L.Icon.Default.prototype._getIconUrl;
 
 L.Icon.Default.mergeOptions({
@@ -57,7 +54,6 @@ L.Icon.Default.mergeOptions({
     shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-// --- Custom Colored Icons ---
 const createIcon = (colorUrl) => new L.Icon({
     iconUrl: colorUrl,
     shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
@@ -72,13 +68,11 @@ const stopIcon = createIcon('https://raw.githubusercontent.com/pointhi/leaflet-c
 const endIcon = createIcon('https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png');
 const requestIcon = createIcon('https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png');
 
-// Single Trip View Component
 const SingleTripView = ({ item, selectedStop, navigate, onBook, onChat }) => {
     const isDestination = selectedStop === item.to;
     
     const handleRequest = () => {
         if (onBook) {
-            // If clicking the destination, don't set it as pickup (pass null)
             onBook(item, isDestination ? null : selectedStop);
         }
     };
@@ -140,7 +134,6 @@ const SingleTripView = ({ item, selectedStop, navigate, onBook, onChat }) => {
     );
 }
 
-// Multi Trip List Component
 const MultiTripList = ({ groupItems, navigate, onBook, onChat }) => {
     return (
         <div className="w-[300px] bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden font-sans">
@@ -170,7 +163,6 @@ const MultiTripList = ({ groupItems, navigate, onBook, onChat }) => {
                                 </div>
                             </div>
                             
-                            {/* Full Route Display - Shows all stops */}
                             <div className="flex flex-wrap items-center gap-1 text-xs text-gray-600 mb-3 bg-gray-100/50 p-2 rounded">
                                 {fullRoute.map((city, i) => (
                                     <React.Fragment key={i}>
@@ -210,13 +202,11 @@ const MultiTripList = ({ groupItems, navigate, onBook, onChat }) => {
 };
 
 const RidePopupContent = ({ groupItems, navigate, onBook, onChat }) => {
-    // If only one trip at this location, show the detailed single view
     if (groupItems.length === 1) {
         const { trip, stopName } = groupItems[0];
         return <SingleTripView item={trip} selectedStop={stopName} navigate={navigate} onBook={onBook} onChat={onChat} />;
     }
 
-    // Otherwise show the list view
     return <MultiTripList groupItems={groupItems} navigate={navigate} onBook={onBook} onChat={onChat} />;
 }
 
@@ -254,12 +244,11 @@ const MapView = ({ trips, requests, selectedTrip = null, onBook, onChat }) => {
   const displayTrips = selectedTrip ? [selectedTrip] : trips;
 
   const hotlinePalette = {
-    0.0: '#22c55e', // Green
-    0.5: '#facc15', // Yellow
-    1.0: '#ef4444'  // Red
+    0.0: '#22c55e', 
+    0.5: '#facc15', 
+    1.0: '#ef4444' 
   };
 
-  // 1. Calculate Routes (Polylines)
   const tripRoutes = useMemo(() => {
     return displayTrips.map(trip => {
         const start = getCityCoords(trip.from);
@@ -314,7 +303,6 @@ const MapView = ({ trips, requests, selectedTrip = null, onBook, onChat }) => {
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <AutoZoom bounds={bounds} />
 
-            {/* Draw Lines */}
             {tripRoutes.map((trip) => (
                 <SafeHotline 
                     key={`line-${trip.id}`}
@@ -326,7 +314,6 @@ const MapView = ({ trips, requests, selectedTrip = null, onBook, onChat }) => {
                 />
             ))}
 
-            {/* Draw Grouped Markers */}
             {groupedMarkers.map((group, idx) => {
                 let icon = stopIcon;
                 const types = group.items.map(i => i.type);

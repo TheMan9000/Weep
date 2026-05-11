@@ -20,7 +20,6 @@ const Profile = () => {
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
 
-  // Profile State
   const [profile, setProfile] = useState({
     full_name: '',
     phone: '',
@@ -29,15 +28,12 @@ const Profile = () => {
     avatar_url: ''
   });
 
-  // 1. Safety Redirect: If user is not logged in, go to Find Ride
   useEffect(() => {
     if (!authLoading && !user) {
       navigate('/find-ride');
-      // Optional: openLoginModal(); // Uncomment if you want the login popup to appear immediately
     }
   }, [authLoading, user, navigate]);
 
-  // 2. Fetch Profile Data
   useEffect(() => {
     const getProfile = async () => {
       try {
@@ -75,7 +71,6 @@ const Profile = () => {
     }
   }, [user]);
 
-  // 3. Update Profile Function
   const updateProfile = async () => {
     if (!user) return;
 
@@ -110,7 +105,6 @@ const Profile = () => {
 
   const handleLogout = async () => {
     await logout();
-    // Redirect to Find Ride instead of Login page
     navigate('/find-ride');
   };
 

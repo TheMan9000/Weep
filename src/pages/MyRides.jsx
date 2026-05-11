@@ -114,7 +114,6 @@ const MyRides = () => {
         const upcoming = [];
         const history =[];
 
-        // Enhance with bookings for calc
         const enhanced = await Promise.all(tripsData.map(async t => {
              const bs = await getBookingsForTrip(t.id);
              return { ...t, bookings: bs };

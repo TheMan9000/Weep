@@ -17,7 +17,6 @@ export const UserProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState('passenger');
   
-  // New state for Auth Modal
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
   useEffect(() => {
@@ -47,7 +46,6 @@ export const UserProvider = ({ children }) => {
   const openLoginModal = () => setIsLoginModalOpen(true);
   const closeLoginModal = () => setIsLoginModalOpen(false);
 
-  // Helper wrapper for protected actions
   const requireAuth = (action) => {
     if (user) {
       action();
@@ -66,7 +64,6 @@ export const UserProvider = ({ children }) => {
     loading,
     isPassenger: userRole === 'passenger',
     isDriver: userRole === 'driver',
-    // Auth Modal Exports
     isLoginModalOpen,
     openLoginModal,
     closeLoginModal,

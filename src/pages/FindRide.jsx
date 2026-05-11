@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Helmet } from 'react-helmet';
-import { motion } from 'framer-motion'; // Restored Import
+import { motion } from 'framer-motion'; 
 import MainLayout from '@/components/MainLayout';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,6 @@ import { findNearestCity, findNearestLocationWithTrips } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
 
-// Helper to convert slider value (0-1440 minutes) to HH:MM format
 const formatTime = (minutes) => {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -43,16 +42,14 @@ const FindRide = () => {
   const { user, requireAuth } = useUser();
   const location = useLocation();
   
-  // -- Search State --
   const [searchParams, setSearchParams] = useState({ 
     from: location.state?.from || '', 
     to: location.state?.to || '', 
-    date: undefined, // { from: Date, to: Date }
-    timeRange:[0, 1439], // Actual filter value
-    priceRange: [0, 50]   // Actual filter value
+    date: undefined, 
+    timeRange:[0, 1439], 
+    priceRange: [0, 50]   
   });
 
-  // -- Local Slider State (For smooth UI) --
   const[localTimeRange, setLocalTimeRange] = useState([0, 1439]);
   const [localPriceRange, setLocalPriceRange] = useState([0, 50]);
 
@@ -72,15 +69,13 @@ const FindRide = () => {
   const[isLocating, setIsLocating] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
-  // 1. Initial Load & Adaptive Price Calculation
   useEffect(() => {
     setFilteredTrips(trips);
     
     if (trips.length > 0) {
         const highestPrice = Math.max(...trips.map(t => parseFloat(t.price) || 0));
-        const newMax = Math.ceil(highestPrice / 5) * 5; // Round up to nearest 5
-        const safeMax = Math.max(newMax, 10); // Minimum of 10 eur visual max
-        
+        const newMax = Math.ceil(highestPrice / 5) * 5; 
+        const safeMax = Math.max(newMax, 10); 
         setMaxPriceLimit(safeMax);
         
         setLocalPriceRange(prev => [prev[0], safeMax]);
@@ -88,7 +83,6 @@ const FindRide = () => {
     }
   }, [trips]);
 
-  // 2. Generate Quick Links
   useEffect(() => {
     const history =[];
     try {
@@ -107,7 +101,6 @@ const FindRide = () => {
     setQuickLinks(history.slice(0, 4));
   }, [bookings]);
 
-  // 3. Location Detection
   const detectSmartLocation = (coords) => {
       const simpleNearest = findNearestCity(coords.latitude, coords.longitude);
       const hasTrips = trips.some(t => 
@@ -160,7 +153,6 @@ const FindRide = () => {
     );
   };
 
-  // 4. Search & Filter Logic
   useEffect(() => {
     setCurrentPage(1);
     
@@ -188,7 +180,6 @@ const FindRide = () => {
       }
       if (fromQuery && toQuery && fromIndex >= toIndex) return false;
 
-      // Date Range Match
       if (searchParams.date?.from) {
           const tripDate = new Date(r.date);
           const fromDate = new Date(searchParams.date.from);
@@ -203,12 +194,10 @@ const FindRide = () => {
           }
       }
 
-      // Time Range
       const [h, m] = (r.time || "00:00").split(':').map(Number);
       const totalMin = h * 60 + m;
       if (totalMin < searchParams.timeRange[0] || totalMin > searchParams.timeRange[1]) return false;
 
-      // Price Range
       if (r.price < searchParams.priceRange[0] || r.price > searchParams.priceRange[1]) return false;
 
       return true;
@@ -291,10 +280,8 @@ const FindRide = () => {
 
           <div className="bg-white rounded-3xl p-6 shadow-md mb-8 border border-gray-100">
             
-            {/* 1. Locations Row */}
             <div className="grid grid-cols-[1fr_auto_1fr] gap-4 items-end mb-4">
               
-              {/* FROM INPUT */}
               <div className="w-full relative">
                 <div className="flex justify-between items-center h-6 mb-1">
                    <Label className="flex items-center gap-2">From {locationDetected && <MapPin className="w-3 h-3 text-green-500 animate-pulse" />}</Label>
@@ -316,7 +303,6 @@ const FindRide = () => {
                     )}
                 </div>
                 
-                {/* Quick Links */}
                 {quickLinks.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2 absolute top-full left-0 w-full z-10">
                         {quickLinks.map((item, idx) => (
@@ -336,12 +322,10 @@ const FindRide = () => {
                 )}
               </div>
 
-              {/* SWAP BUTTON */}
               <button onClick={swapLocations} className="bg-gray-100 hover:bg-gray-200 p-2 rounded-full shadow-sm mb-[6px] transition-colors">
                 <ArrowUpDown className="w-5 h-5 text-gray-600" />
               </button>
 
-              {/* TO INPUT */}
               <div className="w-full relative">
                 <div className="flex items-center h-6 mb-1">
                     <Label>To</Label>
@@ -364,9 +348,7 @@ const FindRide = () => {
 
             <hr className="my-8 border-gray-100"/>
 
-            {/* 2. Date & Filters Row */}
             <div className="grid md:grid-cols-3 gap-8 mb-8">
-                {/* Date Range Picker */}
                 <div className="space-y-3">
                     <Label>Travel Dates</Label>
                     <div className="relative">
@@ -434,7 +416,6 @@ const FindRide = () => {
                     </div>
                 </div>
 
-                {/* Time Range Slider */}
                 <div className="space-y-3">
                     <div className="flex justify-between">
                         <Label>Time</Label>
@@ -453,7 +434,6 @@ const FindRide = () => {
                     />
                 </div>
 
-                {/* Price Range Slider */}
                 <div className="space-y-3">
                     <div className="flex justify-between">
                         <Label>Price</Label>

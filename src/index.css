@@ -82,7 +82,6 @@
   font-family: 'Poppins', sans-serif;
 }
 
-/* Custom popup style to remove default padding and borders */
 .custom-popup .leaflet-popup-content-wrapper {
   background: transparent;
   box-shadow: none;

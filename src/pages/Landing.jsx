@@ -46,7 +46,6 @@ const Landing = () => {
             </motion.div>
           </div>
           
-          {/* Decorative background element */}
           <div className="absolute right-[-10%] top-[20%] w-[600px] h-[600px] bg-white/20 rounded-full blur-3xl pointer-events-none" />
         </div>
 

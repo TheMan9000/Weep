@@ -26,7 +26,6 @@ const MainLayout = ({ children }) => {
 
   const isActive = (path) => location.pathname === path;
 
-  // Check for smart matches for Ride Requests upon load
   const myRequests = getUserRideRequests();
   const upcomingBookings = getUpcomingBookings();
 
@@ -37,7 +36,6 @@ const MainLayout = ({ children }) => {
     const now = new Date();
 
     for (const req of myRequests) {
-      // Only process active requests
       if (req.status && req.status !== 'active') continue;
 
       let isTooOld = false;
@@ -51,13 +49,11 @@ const MainLayout = ({ children }) => {
         if (now > fromDate) isTooOld = true;
       }
 
-      // Automatically expire request if time has passed
       if (isTooOld) {
         updateRideRequest(req.id, { status: 'expired' });
         continue;
       }
 
-      // Check if user already booked a suitable ride overlapping with these dates & route
       const hasOverlappingBooking = upcomingBookings.some(b => {
         const bDate = new Date(b.date);
         bDate.setHours(0,0,0,0);
@@ -79,7 +75,6 @@ const MainLayout = ({ children }) => {
         return false;
       });
 
-      // Automatically disable request if they accepted a suitable ride
       if (hasOverlappingBooking) {
         updateRideRequest(req.id, { status: 'fulfilled' });
         continue;
@@ -87,7 +82,7 @@ const MainLayout = ({ children }) => {
 
       const match = trips.find(t => {
         if (t.status !== 'upcoming' || t.seats < req.seatsNeeded) return false;
-        if (notifiedMatches.includes(`${req.id}-${t.id}`)) return false; // Prevent repeat notification
+        if (notifiedMatches.includes(`${req.id}-${t.id}`)) return false;
 
         const fullRoute =[t.from, ...(t.stops || []), t.to].map(c => c.toLowerCase());
         const fromIdx = fullRoute.findIndex(c => c.includes(req.from.toLowerCase()));
@@ -119,10 +114,9 @@ const MainLayout = ({ children }) => {
       if (match) {
         setMatchFound({ request: req, trip: match });
         localStorage.setItem('weep_notified_matches', JSON.stringify([...notifiedMatches, `${req.id}-${match.id}`]));
-        break; // Show one at a time
+        break; 
       }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   },[user, trips, myRequests.length, upcomingBookings.length]);
 
   return (

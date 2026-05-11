@@ -85,7 +85,6 @@ const DriverTripDetailsModal = ({ isOpen, onClose, trip }) => {
                         <Info className="w-4 h-4" />
                         <span className="text-xs font-bold uppercase">Trip ID</span>
                     </div>
-                    {/* Fixed: Convert ID to string before slicing */}
                     <p className="font-bold text-sm truncate">#{String(trip.id).slice(0, 8)}</p>
                 </div>
               </div>

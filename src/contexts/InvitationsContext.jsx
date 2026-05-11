@@ -18,7 +18,7 @@ export const InvitationsProvider = ({ children }) => {
       id: Date.now().toString(),
       tripId,
       requestId,
-      tripDetails, // Snapshot of trip info for display
+      tripDetails,
       status: 'pending',
       createdAt: new Date().toISOString()
     };

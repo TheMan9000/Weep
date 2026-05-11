@@ -31,13 +31,11 @@ const Onboarding = () => {
     if (currentSlide < slides.length - 1) {
       setCurrentSlide(currentSlide + 1);
     } else {
-      // Navigate to main app instead of login page
       navigate('/find-ride');
     }
   };
 
   const handleSkip = () => {
-    // Navigate to main app instead of login page
     navigate('/find-ride');
   };
 

@@ -16,8 +16,8 @@ import MyRides from '@/pages/MyRides';
 import Profile from '@/pages/Profile';
 import ManageRide from '@/pages/ManageRide';
 import Login from '@/pages/Login';
-import TripDetails from '@/pages/TripDetails'; // Added import
-import AuthModal from '@/components/AuthModal'; // Import the new modal
+import TripDetails from '@/pages/TripDetails';
+import AuthModal from '@/components/AuthModal'; 
 
 const RootRedirector = () => {
   const { user, loading } = useUser();
@@ -25,7 +25,6 @@ const RootRedirector = () => {
 
   useEffect(() => {
     if (loading) return;
-    // Don't force redirect if user wants to go to Landing
     if (!user) {
         navigate('/landing');
     } else {
@@ -50,7 +49,7 @@ function App() {
               <ChatProvider>
                 <Router>
                   <div className="min-h-screen bg-[#F2F2F2]">
-                    <AuthModal /> {/* Global Auth Modal */}
+                    <AuthModal /> 
                     <Routes>
                       <Route path="/" element={<RootRedirector />} />
                       <Route path="/landing" element={<Landing />} />

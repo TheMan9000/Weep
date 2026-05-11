@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useUser } from '@/contexts/UserContext';
-// Import the coordinate helper
 import { getCityCoords } from '@/lib/city-coords';
-// Import cities list for filtering
 import { CITIES } from '@/lib/cities';
 
 const TripsContext = createContext();
@@ -39,25 +37,20 @@ export const TripsProvider = ({ children }) => {
 
       if (error) throw error;
 
-      // Filter 1: Valid Dates/Times
       const validDateData = data.filter(t => {
         const timeStr = t.time ? t.time.slice(0, 5) : '23:59';
         const tripDateTime = new Date(`${t.date}T${timeStr}:00`);
         return tripDateTime > now;
       });
 
-      // Filter 2: Valid Locations (Must exist in cities.js)
-      // Create a set of normalized valid city names for O(1) lookup
       const validCitiesSet = new Set(CITIES.map(c => c.name.toLowerCase()));
 
       const fullyValidTrips = validDateData.filter(t => {
         const originValid = validCitiesSet.has(t.origin.toLowerCase());
         const destValid = validCitiesSet.has(t.destination.toLowerCase());
         
-        // If start or end is invalid, skip
         if (!originValid || !destValid) return false;
 
-        // Check stops if they exist
         if (t.stops && Array.isArray(t.stops) && t.stops.length > 0) {
             const stopsValid = t.stops.every(stop => validCitiesSet.has(stop.toLowerCase()));
             if (!stopsValid) return false;
@@ -82,7 +75,6 @@ export const TripsProvider = ({ children }) => {
         price: t.price,
         status: t.status,
         description: t.description,
-        // DYNAMIC COORDINATES: Now uses the helper instead of hardcoded numbers
         coords: { 
             from: getCityCoords(t.origin), 
             to: getCityCoords(t.destination) 
