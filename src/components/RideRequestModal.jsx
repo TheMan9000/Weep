@@ -49,6 +49,18 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues, isEditMode = false, 
     emailNotify: true
   });
 
+  // Užrakiname fono slinkimą (body scroll lock), kol atidarytas modalinis langas
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (isOpen) {
       if (isEditMode && existingRequest) {
@@ -74,8 +86,8 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues, isEditMode = false, 
 
     if (!formData.from || !formData.to || !formData.dateRange?.from) {
       toast({
-        title: 'Missing fields',
-        description: 'Please fill in all required fields (From, To, and Date)',
+        title: 'Trūksta laukų',
+        description: 'Prašome užpildyti visus privalomus laukus (Iš kur, Kur, Data)',
         variant: 'destructive'
       });
       return;
@@ -111,21 +123,24 @@ const RideRequestModal = ({ isOpen, onClose, defaultValues, isEditMode = false, 
     <AnimatePresence>
       {isOpen && (
         <>
+          {/* Padidintas z-index fono dangalui iki z-[100] */}
           <motion.div
-            className="fixed inset-0 bg-black/50 z-50"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
+          {/* Padidintas z-index modalinio lango konteineriui iki z-[101] */}
           <motion.div
-            className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-50 pointer-events-none"
+            className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-[101] pointer-events-none"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
           >
-            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 max-w-md w-full mx-auto md:max-h-[90vh] overflow-y-auto pointer-events-auto shadow-2xl">
+            {/* Užtikrintas saugus max-h-[78vh] bei apatinis pb-8 */}
+            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 pb-8 md:pb-6 max-w-md w-full mx-auto max-h-[78vh] md:max-h-[90vh] overflow-y-auto pointer-events-auto shadow-2xl">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-2xl font-bold text-[#1C1C1C]">
                   {isEditMode ? 'Edit Ride Request' : 'Request a Ride'}

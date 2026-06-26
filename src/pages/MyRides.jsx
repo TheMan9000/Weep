@@ -15,10 +15,12 @@ import BookingDetailsModal from '@/components/BookingDetailsModal';
 import DriverTripDetailsModal from '@/components/DriverTripDetailsModal';
 import RideRequestModal from '@/components/RideRequestModal';
 import { format } from "date-fns";
+import { calculateRouteTimes } from '@/lib/utils';
 import { Calendar, Clock, Users, MessageCircle, Car, User, ChevronRight, Loader2, ArrowRight, Trash2, Info, Euro, X, Play, Pause } from 'lucide-react';
 
 const RouteWithAvailability = ({ trip, bookings =[] }) => {
     const fullRoute = [trip.origin, ...(trip.stops || []), trip.destination];
+    const routeTimes = calculateRouteTimes(trip.origin, trip.stops, trip.destination, trip.time);
     const totalCapacity = trip.seats_total || 4;
     const segmentOccupancy = new Array(fullRoute.length - 1).fill(0);
 
@@ -32,29 +34,58 @@ const RouteWithAvailability = ({ trip, bookings =[] }) => {
     });
 
     return (
-        <div className="relative pl-1 py-2">
-            <div className="absolute top-2 bottom-2 left-[5px] w-0.5 bg-gray-200" />
-            <div className="flex flex-col gap-3">
+        <div className="relative pl-6 my-4">
+            {/* Šoninis linijos gradientas */}
+            <div className="absolute top-4 bottom-4 left-[7px] w-1 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500 rounded-full" />
+            
+            <div className="space-y-0">
                 {fullRoute.map((stop, i) => {
+                    const isStart = i === 0;
                     const isLast = i === fullRoute.length - 1;
-                    let dotColor = "bg-yellow-400 border-yellow-400";
-                    if(i === 0) dotColor = "bg-green-500 border-green-500";
-                    if(isLast) dotColor = "bg-red-500 border-red-500";
+                    const stopTime = routeTimes[i] || trip.time;
 
                     let availabilityText = null;
                     if (!isLast) {
                         const used = segmentOccupancy[i] || 0;
                         const free = Math.max(0, totalCapacity - used);
-                        availabilityText = <div className="ml-5 text-xs text-gray-500 font-medium">↓ {free} seats free to next stop</div>;
+                        availabilityText = <div className="text-xs text-gray-400 font-bold ml-1">↓ {free} seats free to next stop</div>;
                     }
 
                     return (
-                        <div key={i} className="relative z-0">
-                            <div className="flex items-center gap-2">
-                                <div className={`w-3 h-3 rounded-full border ${dotColor} bg-white flex-shrink-0 z-10`} style={{ backgroundColor: i===0||isLast ? '' : '#FACC15' }} /> 
-                                <span className={`text-sm ${i===0||isLast ? 'font-bold text-[#1C1C1C]' : 'text-gray-600'}`}>{stop}</span>
+                        <div key={i} className="relative">
+                            {i > 0 && (
+                                <div className="border-t border-dashed border-gray-100 my-2 ml-4" />
+                            )}
+                            <div className="ml-4 py-1">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        {/* Šviečiantis taškas */}
+                                        <div className="absolute left-[-19px] top-[14px] -translate-y-1/2 z-10 flex items-center justify-center">
+                                            {isStart ? (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-green-500 shadow-sm ring-1 ring-green-500/20" />
+                                            ) : isLast ? (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-red-500 shadow-sm ring-1 ring-red-500/20" />
+                                            ) : (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-yellow-400 shadow-sm ring-1 ring-yellow-400/20" />
+                                            )}
+                                        </div>
+                                        <span className={`text-base ${isStart || isLast ? 'font-bold text-[#1C1C1C]' : 'font-semibold text-gray-700'}`}>{stop}</span>
+                                        {isStart && (
+                                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Start</span>
+                                        )}
+                                        {isLast && (
+                                            <span className="bg-red-50 text-red-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Destination</span>
+                                        )}
+                                        {!isStart && !isLast && (
+                                            <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Stop</span>
+                                        )}
+                                    </div>
+                                    <span className="text-sm font-bold text-gray-500">{stopTime}</span>
+                                </div>
+                                {availabilityText && (
+                                    <div className="mt-1 bg-gray-50 px-2.5 py-1 rounded-lg inline-block">{availabilityText}</div>
+                                )}
                             </div>
-                            {availabilityText}
                         </div>
                     );
                 })}
@@ -63,7 +94,7 @@ const RouteWithAvailability = ({ trip, bookings =[] }) => {
     );
 };
 
-const formatTime = (minutes) => {
+const formatTimeMinutes = (minutes) => {
     if (typeof minutes !== 'number') return 'Any';
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
@@ -194,10 +225,10 @@ const MyRides = () => {
                              </div>
                              <p className="text-sm text-gray-500 mb-3">Driver: {booking.driverName}</p>
                              <div className="flex gap-3 text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-xl">
-                                <span><Calendar className="w-3 h-3 inline"/> {booking.date}</span>
-                                <span><Clock className="w-3 h-3 inline"/> {booking.time?.slice(0, 5)}</span>
-                                <span><Users className="w-3 h-3 inline"/> {booking.seats}</span>
-                                <span><Euro className="w-3 h-3 inline"/> {booking.totalPrice}</span>
+                                <span><Calendar className="w-3 h-3 inline mr-1"/> {booking.date}</span>
+                                <span><Clock className="w-3 h-3 inline mr-1"/> {booking.time?.slice(0, 5)}</span>
+                                <span><Users className="w-3 h-3 inline mr-1"/> {booking.seats}</span>
+                                <span><Euro className="w-3 h-3 inline mr-1"/> {booking.totalPrice}</span>
                              </div>
                              <div className="flex gap-3">
                                 <Button variant="outline" className="flex-1 rounded-xl" onClick={(e) => openChat(e, booking.trip_id, booking.driverId, booking.driverName)}>
@@ -234,7 +265,7 @@ const MyRides = () => {
                                    {req.dateRange?.to ? ` - ${format(new Date(req.dateRange.to), "MMM dd")}` : ''}
                                 </span>
                                 <span><Clock className="w-3 h-3 inline mr-1"/>
-                                   {req.timeRange ? `${formatTime(req.timeRange[0])} - ${formatTime(req.timeRange[1])}` : 'Any'}
+                                   {req.timeRange ? `${formatTimeMinutes(req.timeRange[0])} - ${formatTimeMinutes(req.timeRange[1])}` : 'Any'}
                                 </span>
                                 <span><Users className="w-3 h-3 inline mr-1"/> {req.seatsNeeded}</span>
                             </div>
@@ -285,11 +316,11 @@ const MyRides = () => {
                                         <div className="flex-1">
                                             <RouteWithAvailability trip={trip} bookings={trip.bookings} />
                                             <div className="mt-3 flex gap-3 text-sm text-gray-500 pl-1">
-                                                <span><Calendar className="w-3 h-3 inline"/> {trip.date}</span>
-                                                <span><Clock className="w-3 h-3 inline"/> {trip.time?.slice(0, 5)}</span>
+                                                <span><Calendar className="w-3 h-3 inline mr-1"/> {trip.date}</span>
+                                                <span><Clock className="w-3 h-3 inline mr-1"/> {trip.time?.slice(0, 5)}</span>
                                             </div>
                                         </div>
-                                        <ChevronRight className="text-gray-300" />
+                                        <ChevronRight className="text-gray-300 self-center" />
                                     </div>
                                 </div>
                             )) : <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200 text-gray-400">No upcoming trips offered.</div>

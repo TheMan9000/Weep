@@ -126,7 +126,7 @@ const MainLayout = ({ children }) => {
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2">
               <img 
-                src="https://horizons-cdn.hostinger.com/359b33d4-7682-4e69-a4e4-a94cdb64d8d7/ebd66fe9f7ab64d1009eeb356adf78e6.png" 
+                src="" 
                 alt="Weep Logo" 
                 className="w-8 h-8 md:w-10 md:h-10"
               />

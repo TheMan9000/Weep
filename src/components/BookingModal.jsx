@@ -15,6 +15,18 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
   const { addBooking, updateBooking, bookings, getBookingsForTrip } = useBookings();
   const { toast } = useToast();
 
+  // Užrakiname fono slinkimą (body scroll lock), kol atidarytas modalinis langas
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen]);
+
   const existingBooking = ride ? (
     ride.bookingId 
       ? { ...ride, id: ride.bookingId }
@@ -46,7 +58,6 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
     }
   }, [isOpen, ride, existingBooking]);
 
-  
   const startIndex = fullRoute.indexOf(pickupCity);
   const endIndex = fullRoute.indexOf(dropoffCity);
   const isValidSegment = startIndex !== -1 && endIndex !== -1 && startIndex < endIndex;
@@ -159,9 +170,12 @@ const BookingModal = ({ isOpen, onClose, ride }) => {
     <AnimatePresence>
       {isOpen && (
         <>
-          <motion.div className="fixed inset-0 bg-black/50 z-40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-50" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}>
-            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 max-w-md w-full mx-auto md:max-h-[90vh] overflow-y-auto">
+          {/* Padidintas z-index fono dangalui iki z-[100] */}
+          <motion.div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          {/* Padidintas z-index modaliniam langui iki z-[101] */}
+          <motion.div className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-[101]" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}>
+            {/* Užtikrintas saugus max-h-[78vh] bei apatinis pb-8 */}
+            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 pb-8 md:pb-6 max-w-md w-full mx-auto max-h-[78vh] md:max-h-[90vh] overflow-y-auto shadow-2xl">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-2xl font-bold text-[#1C1C1C]">{existingBooking ? 'Update Booking' : 'Confirm Booking'}</h2>
                 <button onClick={onClose} className="p-1 rounded-full hover:bg-black/10"><X className="w-6 h-6" /></button>

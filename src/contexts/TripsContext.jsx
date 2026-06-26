@@ -75,6 +75,7 @@ export const TripsProvider = ({ children }) => {
         price: t.price,
         status: t.status,
         description: t.description,
+        car: t.car_model, // Priskiriame automobilio JSON duomenis
         coords: { 
             from: getCityCoords(t.origin), 
             to: getCityCoords(t.destination) 
@@ -109,6 +110,7 @@ export const TripsProvider = ({ children }) => {
       seats_available: seatsTotal, 
       price: parseFloat(tripData.price),
       description: tripData.notes,
+      car_model: tripData.car_model || 'Standartinis automobilis', // Įrašome automobilį
       status: 'upcoming'
     }]).select().single();
     

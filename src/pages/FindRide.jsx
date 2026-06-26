@@ -54,7 +54,6 @@ const FindRide = () => {
   const [localPriceRange, setLocalPriceRange] = useState([0, 50]);
 
   const [maxPriceLimit, setMaxPriceLimit] = useState(50);
-  const [quickLinks, setQuickLinks] = useState([]);
   const [filteredTrips, setFilteredTrips] = useState([]);
   const [view, setView] = useState('list');
   const[selectedRide, setSelectedRide] = useState(null);
@@ -83,24 +82,6 @@ const FindRide = () => {
     }
   }, [trips]);
 
-  useEffect(() => {
-    const history =[];
-    try {
-        const savedSearches = JSON.parse(localStorage.getItem('weep_recent_searches') || '[]');
-        savedSearches.slice(0, 2).forEach(s => history.push({ type: 'search', name: s }));
-    } catch (e) {}
-
-    if (bookings) {
-        const recentPickups = [...new Set(bookings.map(b => b.pickup).filter(Boolean))];
-        recentPickups.slice(0, 2).forEach(p => {
-            if (!history.find(h => h.name === p)) {
-                history.push({ type: 'ride', name: p });
-            }
-        });
-    }
-    setQuickLinks(history.slice(0, 4));
-  }, [bookings]);
-
   const detectSmartLocation = (coords) => {
       const simpleNearest = findNearestCity(coords.latitude, coords.longitude);
       const hasTrips = trips.some(t => 
@@ -111,19 +92,19 @@ const FindRide = () => {
       if (hasTrips && simpleNearest) {
           setSearchParams(prev => ({ ...prev, from: simpleNearest }));
           setLocationDetected(true);
-          toast({ description: `📍 Found trips near ${simpleNearest}` });
+          toast({ description: `📍 Rasti aktyvūs maršrutai šalia ${simpleNearest}` });
       } else {
           const smartLocation = findNearestLocationWithTrips(coords.latitude, coords.longitude, trips);
           if (smartLocation) {
               setSearchParams(prev => ({ ...prev, from: smartLocation }));
               setLocationDetected(true);
-              toast({ title: "Smart Location", description: `Found nearest active rides from ${smartLocation}.` });
+              toast({ title: "Smart Location", description: `Rasti artimiausi aktyvūs maršrutai iš ${smartLocation}.` });
           } else if (simpleNearest) {
               setSearchParams(prev => ({ ...prev, from: simpleNearest }));
               setLocationDetected(true);
-              toast({ description: `📍 Located near ${simpleNearest}` });
+              toast({ description: `📍 Nustatyta vieta šalia ${simpleNearest}` });
           } else {
-              toast({ variant: "destructive", title: "Location Failed", description: "No supported cities found nearby." });
+              toast({ variant: "destructive", title: "Nepavyko nustatyti vietos", description: "Nepavyko rasti palaikomų miestų aplinkui." });
           }
       }
   };
@@ -147,7 +128,7 @@ const FindRide = () => {
         },
         (error) => {
             setIsLocating(false);
-            toast({ variant: "destructive", title: "Location Failed", description: "Could not access location." });
+            toast({ variant: "destructive", title: "Vietos nustatymas nepavyko", description: "Nepavyko gauti leidimo vietelei." });
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -252,7 +233,7 @@ const FindRide = () => {
     return (
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 bg-gray-50/50 rounded-xl px-4 border border-gray-100">
         <div className="flex items-center gap-3">
-          <span className="text-sm text-gray-500 font-medium">Rows per page:</span>
+          <span className="text-sm text-gray-500 font-medium">Eilučių skaičius:</span>
           <Select value={itemsPerPage.toString()} onValueChange={(val) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}>
             <SelectTrigger className="w-[70px] h-9 bg-white"><SelectValue placeholder={itemsPerPage} /></SelectTrigger>
             <SelectContent>
@@ -263,7 +244,7 @@ const FindRide = () => {
           </Select>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500 font-medium mr-2">Page {currentPage} of {totalPages || 1}</span>
+          <span className="text-sm text-gray-500 font-medium mr-2">Puslapis {currentPage} iš {totalPages || 1}</span>
           <Button variant="outline" size="icon" className="h-9 w-9 rounded-full bg-white" onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1}><ChevronLeft className="w-4 h-4" /></Button>
           <Button variant="outline" size="icon" className="h-9 w-9 rounded-full bg-white" onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages || totalPages === 0}><ChevronRight className="w-4 h-4" /></Button>
         </div>
@@ -273,7 +254,7 @@ const FindRide = () => {
 
   return (
     <>
-      <Helmet><title>Find a Ride - Weep</title></Helmet>
+      <Helmet><title>Rasti kelionę - Weep</title></Helmet>
       <MainLayout>
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-6">
           <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6">Find a ride</h1>
@@ -284,14 +265,14 @@ const FindRide = () => {
               
               <div className="w-full relative">
                 <div className="flex justify-between items-center h-6 mb-1">
-                   <Label className="flex items-center gap-2">From {locationDetected && <MapPin className="w-3 h-3 text-green-500 animate-pulse" />}</Label>
+                   <Label className="flex items-center gap-2">Pickup City {locationDetected && <MapPin className="w-3 h-3 text-green-500 animate-pulse" />}</Label>
                    <button onClick={handleLocateMe} disabled={isLocating} className="text-[10px] uppercase font-bold text-blue-600 flex items-center gap-1 hover:underline">
                       {isLocating ? <Loader2 className="w-3 h-3 animate-spin"/> : <Crosshair className="w-3 h-3"/>} Locate
                    </button>
                 </div>
                 <div className="relative">
                     <CityAutocomplete 
-                        placeholder="Start City" 
+                        placeholder="Iš kur keliaujate?" 
                         value={searchParams.from} 
                         onChange={(val) => setSearchParams({ ...searchParams, from: val })} 
                         className={`rounded-xl h-12 pr-8 border-none ${locationDetected ? 'bg-green-50/50' : 'bg-gray-100'}`} 
@@ -302,24 +283,6 @@ const FindRide = () => {
                         </button>
                     )}
                 </div>
-                
-                {quickLinks.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2 absolute top-full left-0 w-full z-10">
-                        {quickLinks.map((item, idx) => (
-                            <button 
-                                key={idx} 
-                                onClick={() => setSearchParams(p => ({...p, from: item.name}))}
-                                className={cn(
-                                    "text-xs hover:underline px-2 py-0.5 rounded-md flex items-center gap-1 shadow-sm border border-gray-100",
-                                    item.type === 'ride' ? "bg-white text-green-700" : "bg-white text-gray-600"
-                                )}
-                            >
-                                {item.type === 'ride' ? <History className="w-3 h-3" /> : <Search className="w-3 h-3" />}
-                                {item.name}
-                            </button>
-                        ))}
-                    </div>
-                )}
               </div>
 
               <button onClick={swapLocations} className="bg-gray-100 hover:bg-gray-200 p-2 rounded-full shadow-sm mb-[6px] transition-colors">
@@ -328,11 +291,11 @@ const FindRide = () => {
 
               <div className="w-full relative">
                 <div className="flex items-center h-6 mb-1">
-                    <Label>To</Label>
+                    <Label>Destination City</Label>
                 </div>
                 <div className="relative">
                     <CityAutocomplete 
-                        placeholder="Destination" 
+                        placeholder="Kur keliaujate?" 
                         value={searchParams.to} 
                         onChange={(val) => setSearchParams({ ...searchParams, to: val })} 
                         className="rounded-xl h-12 bg-gray-100 border-none pr-8" 
@@ -350,7 +313,7 @@ const FindRide = () => {
 
             <div className="grid md:grid-cols-3 gap-8 mb-8">
                 <div className="space-y-3">
-                    <Label>Travel Dates</Label>
+                    <Label>Trip Date</Label>
                     <div className="relative">
                         <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                             <PopoverTrigger asChild>
@@ -372,7 +335,7 @@ const FindRide = () => {
                                             format(searchParams.date.from, "LLL dd", { locale: enUS })
                                         )
                                     ) : (
-                                        <span>Select a date</span>
+                                        <span>Pasirinkti datą</span>
                                     )}
                                 </Button>
                             </PopoverTrigger>
@@ -390,13 +353,13 @@ const FindRide = () => {
                                             setIsCalendarOpen(false);
                                         }}
                                     >
-                                        Clear
+                                        Išvalyti
                                     </Button>
                                     <Button 
                                         className="flex-1 bg-[#1C1C1C] hover:bg-[#1C1C1C]/90 text-white rounded-xl h-12 font-bold text-lg"
                                         onClick={() => setIsCalendarOpen(false)}
                                     >
-                                        Done
+                                        Atlikta
                                     </Button>
                                 </div>
                             </PopoverContent>
@@ -502,9 +465,9 @@ const FindRide = () => {
                   ) : (
                     <div className="bg-white rounded-2xl p-8 text-center border border-gray-100">
                       <AlertCircle className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                      <h3 className="text-lg font-bold mb-2">No rides found</h3>
-                      <p className="text-gray-500">Try adjusting your filters.</p>
-                      <Button onClick={clearFilters} variant="link">Clear Filters</Button>
+                      <h3 className="text-lg font-bold mb-2">Kelionių nerasta</h3>
+                      <p className="text-gray-500">Pabandykite pakoreguoti paieškos parametrus.</p>
+                      <Button onClick={clearFilters} variant="link">Išvalyti filtrus</Button>
                     </div>
                   )}
 

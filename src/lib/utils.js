@@ -66,3 +66,49 @@ export function findNearestLocationWithTrips(userLat, userLon, trips) {
 
     return nearestLocation;
 }
+
+export function getCityCoordsInUtils(cityName) {
+  if (!cityName) return [55.1694, 23.8813];
+  const key = Object.keys(CITY_COORDS).find(c => c.toLowerCase() === cityName.toLowerCase());
+  return key ? CITY_COORDS[key] : [55.1694, 23.8813];
+}
+
+// Apskaičiuoja daugmaž kada automobilis bus tarpiniuose miestuose
+export function calculateRouteTimes(fromCity, stops = [], toCity, startTimeStr) {
+  const fullRoute = [fromCity, ...(stops || []), toCity];
+  const times = [startTimeStr || "12:00"];
+  
+  let currentMinutes = 0;
+  if (startTimeStr) {
+    const [h, m] = startTimeStr.split(':').map(Number);
+    currentMinutes = h * 60 + (m || 0);
+  } else {
+    currentMinutes = 12 * 60;
+  }
+
+  for (let i = 1; i < fullRoute.length; i++) {
+    const prevCity = fullRoute[i - 1];
+    const currCity = fullRoute[i];
+    
+    const prevCoords = getCityCoordsInUtils(prevCity);
+    const currCoords = getCityCoordsInUtils(currCity);
+    
+    const distance = getDistanceFromLatLonInKm(
+      prevCoords[0], prevCoords[1],
+      currCoords[0], currCoords[1]
+    );
+    
+    // Priimame vidutinį 80 km/h judėjimo greitį regioniniuose keliuose
+    const travelMinutes = Math.round((distance / 80) * 60);
+    currentMinutes += travelMinutes;
+    
+    const h = Math.floor((currentMinutes / 60) % 24);
+    const m = Math.floor(currentMinutes % 60);
+    times.push(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
+    
+    if (i < fullRoute.length - 1) {
+      currentMinutes += 10; // Pridedame 10 minučių sustojimo pertraukėlę tarpiniame taške
+    }
+  }
+  return times;
+}

@@ -17,6 +17,7 @@ import Profile from '@/pages/Profile';
 import ManageRide from '@/pages/ManageRide';
 import Login from '@/pages/Login';
 import TripDetails from '@/pages/TripDetails';
+import Settings from '@/pages/Settings';
 import AuthModal from '@/components/AuthModal'; 
 
 const RootRedirector = () => {
@@ -60,6 +61,7 @@ function App() {
                       <Route path="/trip/:id" element={<TripDetails />} />
                       <Route path="/rides/:tripId/manage" element={<ManageRide />} />
                       <Route path="/profile" element={<Profile />} />
+                      <Route path="/settings" element={<Settings />} />
                       <Route path="*" element={<RootRedirector />} />
                     </Routes>
                     <Toaster />

@@ -7,10 +7,25 @@ import { useTrips } from '@/contexts/TripsContext';
 import { useUser } from '@/contexts/UserContext';
 import ChatInterface from '@/components/ChatInterface';
 import BookingModal from '@/components/BookingModal';
+import { calculateRouteTimes } from '@/lib/utils';
 import { 
   ArrowLeft, MapPin, Clock, Users, Euro, Car, 
-  MessageCircle, CheckCircle, Briefcase, Star, Loader2 
+  MessageCircle, CheckCircle, Briefcase, Star, Loader2, Calendar, Sparkles
 } from 'lucide-react';
+
+// Preferencų atvaizdavimo nustatymai (simbolis / piktograma kiekvienam elementui)
+const PREFERENCE_MAP = {
+  women_only: { label: 'Tik moterys', desc: 'Kelionė skirta tik moterims', icon: '👩‍🦰' },
+  quiet_trip: { label: 'Tyli kelionė', desc: 'Be pokalbių / ramus važiavimas', icon: '🤫' },
+  no_smoking: { label: 'Nerūkoma', desc: 'Rūkyti draudžiama (smoke-free)', icon: '🚭' },
+  iqos_friendly: { label: 'IQOS draugiška', desc: 'Leidžiama naudoti IQOS', icon: '⚡' },
+  kids_friendly: { label: 'Tinka su vaikais', desc: 'Galima keliauti su nepilnamečiais', icon: '👶' },
+  disabled_friendly: { label: 'Pritaikyta neįgaliesiems', desc: 'Patogu neįgaliesiems', icon: '♿' },
+  pet_friendly: { label: 'Galima su augintiniais', desc: 'Leidžiami gyvūnai', icon: '🐾' },
+  food_allowed: { label: 'Galima valgyti / gerti', desc: 'Leidžiama užkąsti kelionės metu', icon: '🍕' },
+  luggage_space: { label: 'Vieta bagažui', desc: 'Yra vietos didesniam bagažui', icon: '🧳' },
+  bank_transfer: { label: 'Apmokėjimas pavedimu', desc: 'Apmokėjimo tipas', icon: '💳' }
+};
 
 const TripDetails = () => {
   const { id } = useParams();
@@ -24,6 +39,8 @@ const TripDetails = () => {
 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isBookingModalOpen, setBookingModalOpen] = useState(false);
+
+  const defaultCarPhoto = "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=400";
 
   useEffect(() => {
     const foundTrip = getTrip(id);
@@ -64,6 +81,46 @@ const TripDetails = () => {
     );
   }
 
+  const fullRoute = [trip.from, ...(trip.stops || []), trip.to];
+  const routeTimes = calculateRouteTimes(trip.from, trip.stops, trip.to, trip.time);
+
+  // Iššifruojame automobilį
+  const getCarDetails = (carField) => {
+    if (!carField) return null;
+    try {
+      const parsed = JSON.parse(carField);
+      if (parsed && typeof parsed === 'object' && parsed.brand) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  // Iššifruojame pastabas bei konkrečius kelionės preferencus
+  const getTripDescriptionDetails = (descriptionField) => {
+    if (!descriptionField) return { notes: '', preferences: {} };
+    try {
+      const parsed = JSON.parse(descriptionField);
+      if (parsed && typeof parsed === 'object' && (parsed.notes !== undefined || parsed.preferences)) {
+        return {
+          notes: parsed.notes || '',
+          preferences: parsed.preferences || {}
+        };
+      }
+    } catch (e) {}
+    // Atgalinis suderinamumas (jei pastabose paprastas tekstas)
+    return { notes: descriptionField, preferences: {} };
+  };
+
+  const carDetails = getCarDetails(trip.car);
+  const parsedDesc = getTripDescriptionDetails(trip.description);
+
+  // Filtruojame tik tuos preferencus, kurie yra pažymėti „true“ (aktyvūs šiai kelionei)
+  const activePrefs = Object.entries(parsedDesc.preferences)
+    .filter(([_, val]) => val)
+    .map(([key, _]) => ({ id: key, ...PREFERENCE_MAP[key] }))
+    .filter(p => p.label !== undefined); // užtikriname korektišką atpažinimą
+
   return (
     <>
       <Helmet>
@@ -99,12 +156,6 @@ const TripDetails = () => {
               </div>
               <div className="flex-1">
                 <h2 className="text-xl font-bold text-[#1C1C1C]">{trip.driver}</h2>
-                <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
-                  <span className="flex items-center gap-1 bg-yellow-50 text-yellow-700 px-2 py-0.5 rounded-full font-bold text-xs">
-                    <Star className="w-3 h-3 fill-yellow-500 text-yellow-500" /> {trip.rating || '5.0'}
-                  </span>
-                  <span>• Member since 2023</span>
-                </div>
                 {trip.occupation && (
                    <div className="flex items-center gap-2 text-gray-400 text-xs">
                        <Briefcase className="w-3 h-3" />
@@ -115,23 +166,56 @@ const TripDetails = () => {
             </div>
 
             <div className="space-y-5">
-              <div className="flex items-start gap-4">
-                <div className="flex flex-col items-center gap-1 pt-1">
-                  <div className="w-3 h-3 rounded-full bg-[#1C1C1C]" />
-                  <div className="w-0.5 h-10 bg-gray-200" />
-                  <div className="w-3 h-3 rounded-full border-2 border-[#1C1C1C] bg-white" />
-                </div>
-                <div className="flex-1 space-y-6">
-                  <div>
-                    <h3 className="font-bold text-lg text-[#1C1C1C]">{trip.from}</h3>
-                    <p className="text-sm text-gray-500">{trip.date} at {trip.time}</p>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-lg text-[#1C1C1C]">{trip.to}</h3>
-                  </div>
+              {/* Maršruto laiko juosta */}
+              <div className="relative pl-6 my-4">
+                <div className="absolute top-4 bottom-4 left-[7px] w-1 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500 rounded-full" />
+                
+                <div className="space-y-0">
+                    {fullRoute.map((stop, index) => {
+                        const isStart = index === 0;
+                        const isEnd = index === fullRoute.length - 1;
+                        const stopTime = routeTimes[index] || trip.time;
+
+                        return (
+                            <div key={index} className="relative">
+                                {index > 0 && (
+                                    <div className="border-t border-dashed border-gray-100 my-2 ml-4" />
+                                )}
+                                <div className="flex items-center justify-between py-1 ml-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className="absolute left-[-19px] top-1/2 -translate-y-1/2 z-10 flex items-center justify-center">
+                                            {isStart ? (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-green-500 shadow-sm ring-1 ring-green-500/20" />
+                                            ) : isEnd ? (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-red-500 shadow-sm ring-1 ring-red-500/20" />
+                                            ) : (
+                                                <div className="w-4 h-4 rounded-full border-4 border-white bg-yellow-400 shadow-sm ring-1 ring-yellow-400/20" />
+                                            )}
+                                        </div>
+                                        <span className={`text-base ${isStart || isEnd ? 'font-bold text-[#1C1C1C]' : 'font-semibold text-gray-700'}`}>
+                                            {stop}
+                                        </span>
+                                        {isStart && (
+                                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Start</span>
+                                        )}
+                                        {isEnd && (
+                                            <span className="bg-red-50 text-red-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Destination</span>
+                                        )}
+                                        {!isStart && !isEnd && (
+                                            <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Stop</span>
+                                        )}
+                                    </div>
+                                    <span className="text-sm font-bold text-gray-500">
+                                        {stopTime}
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
               </div>
 
+              {/* Kelionės užimtumas, kaina */}
               <div className="grid grid-cols-2 gap-4 pt-4">
                  <div className="bg-gray-50 p-3 rounded-xl flex items-center gap-3">
                     <Users className="w-5 h-5 text-[#1C1C1C]/60" />
@@ -149,17 +233,52 @@ const TripDetails = () => {
                  </div>
               </div>
 
-              {trip.description && (
-                <div className="mt-4 pt-4 border-t border-gray-100">
-                  <h3 className="font-semibold text-[#1C1C1C] mb-2 text-sm uppercase tracking-wide opacity-60">Notes</h3>
-                  <p className="text-gray-700 bg-yellow-50/50 p-4 rounded-xl text-sm italic">"{trip.description}"</p>
+              {/* ŠIAI KELIONEI PRISKIRTI PREFERENCAI (SĄRAŠAS KELEIVIUI) */}
+              {activePrefs.length > 0 && (
+                <div className="mt-6 pt-6 border-t border-gray-100 text-left">
+                   <h3 className="font-bold text-gray-500 text-xs uppercase tracking-wider mb-3 flex items-center gap-1">
+                      <Sparkles className="w-4 h-4 text-[#FFD43B]" /> Šios kelionės taisyklės
+                   </h3>
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {activePrefs.map(pref => (
+                         <div key={pref.id} className="bg-gray-50/50 p-3 rounded-2xl border border-gray-100 flex items-center gap-3">
+                            <span className="text-2xl select-none">{pref.icon}</span>
+                            <div>
+                               <p className="font-bold text-sm text-[#1C1C1C]">{pref.label}</p>
+                               <p className="text-[10px] text-gray-500">{pref.desc}</p>
+                            </div>
+                         </div>
+                      ))}
+                   </div>
                 </div>
               )}
-              
-              <div className="flex items-center gap-3 text-sm text-gray-500 pt-2">
-                <Car className="w-4 h-4" />
-                <span>Toyota Prius • Silver • ABC 123</span>
+
+              {/* Automobilio kortelė */}
+              <div className="mt-6 pt-6 border-t border-gray-100 text-left">
+                 <h3 className="font-bold text-gray-500 text-xs uppercase tracking-wider mb-3">Kelionės automobilis</h3>
+                 <div className="bg-gray-50/50 p-4 rounded-3xl flex items-center gap-4 border border-gray-100">
+                    <img 
+                      src={carDetails?.photo || defaultCarPhoto} 
+                      alt={carDetails ? `${carDetails.brand} ${carDetails.model}` : "Automobilis"} 
+                      className="w-24 h-16 rounded-2xl object-cover border border-gray-200/50 shadow-sm"
+                    />
+                    <div>
+                       <p className="font-bold text-gray-800 text-lg">
+                          {carDetails ? `${carDetails.brand} ${carDetails.model}` : (trip.car || "Standartinis automobilis")}
+                       </p>
+                       {carDetails?.year && (
+                          <p className="text-xs text-gray-500 mt-1">Gamybos metai: <strong>{carDetails.year} m.</strong></p>
+                       )}
+                    </div>
+                 </div>
               </div>
+
+              {parsedDesc.notes && (
+                <div className="mt-4 pt-4 border-t border-gray-100 text-left">
+                  <h3 className="font-semibold text-[#1C1C1C] mb-2 text-sm uppercase tracking-wide opacity-60">Vairuotojo pastabos</h3>
+                  <p className="text-gray-700 bg-yellow-50/50 p-4 rounded-xl text-sm italic">"{parsedDesc.notes}"</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

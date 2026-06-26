@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
-import { Clock, Users, Euro, MessageCircle, CheckCircle } from 'lucide-react';
+import { Clock, Users, Euro, MessageCircle, CheckCircle, Calendar } from 'lucide-react';
+import { calculateRouteTimes } from '@/lib/utils';
 
 const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked }) => {
   const navigate = useNavigate();
@@ -38,10 +39,31 @@ const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked 
     return <span className={`px-3 py-1 rounded-full text-xs font-semibold ${config.bg} ${config.text}`}>{config.label}</span>;
   };
 
+  // Iššifruojame automobilio duomenis iš JSON
+  const getCarDetails = (carField) => {
+    if (!carField) return null;
+    try {
+      const parsed = JSON.parse(carField);
+      if (parsed && typeof parsed === 'object' && parsed.brand) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  const carDetails = getCarDetails(trip.car);
+  const carText = carDetails ? `${carDetails.brand} ${carDetails.model}` : (trip.car || 'Standartinis automobilis');
+
   const fullRoute = [trip.from, ...(trip.stops || []), trip.to];
+  const routeTimes = calculateRouteTimes(trip.from, trip.stops, trip.to, trip.time);
 
   return (
-    <motion.div whileHover={{ scale: 1.005 }} onClick={handleCardClick} className="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg transition-all border border-transparent hover:border-[#FFD43B]">
+    <motion.div 
+      whileHover={{ scale: 1.005 }} 
+      onClick={handleCardClick} 
+      className="bg-white rounded-3xl p-6 shadow-md cursor-pointer hover:shadow-lg transition-all border border-transparent hover:border-[#FFD43B]"
+    >
+      {/* Vairuotojo informacija */}
       <div className="flex items-start gap-4 mb-4">
         <img src={trip.photo || "https://github.com/shadcn.png"} alt={trip.driver} className="w-14 h-14 rounded-full object-cover" />
         <div className="flex-1 min-w-0">
@@ -49,38 +71,74 @@ const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked 
             <h3 className="font-bold text-[#1C1C1C] truncate text-lg">{trip.driver}</h3>
             {trip.verified && <CheckCircle className="w-4 h-4 text-green-600 fill-green-600 flex-shrink-0" />}
           </div>
-          <p className="text-sm text-[#1C1C1C]/60">{trip.car || 'Standard Car'}</p>
+          <p className="text-sm text-[#1C1C1C]/60">{carText}</p>
         </div>
         {getStatusBadge()}
       </div>
 
-      <div className="mb-5 relative pl-2">
-        <div className="absolute top-2 bottom-4 left-[5px] w-0.5 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500" />
-        <div className="space-y-3">
+      {/* Maršruto laiko juosta */}
+      <div className="relative pl-6 my-4">
+        <div className="absolute top-4 bottom-4 left-[7px] w-1 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500 rounded-full" />
+        
+        <div className="space-y-0">
             {fullRoute.map((stop, index) => {
                 const isStart = index === 0;
                 const isEnd = index === fullRoute.length - 1;
-                
-                let dotColor = "bg-yellow-400 border-yellow-400"; 
-                if (isStart) dotColor = "bg-green-500 border-green-500"; 
-                if (isEnd) dotColor = "bg-red-500 border-red-500"; 
+                const stopTime = routeTimes[index] || trip.time;
 
                 return (
-                    <div key={index} className="relative flex items-center gap-3 z-0">
-                        <div className={`w-2.5 h-2.5 rounded-full border-2 ${dotColor} bg-white flex-shrink-0 z-10`} 
-                             style={{ backgroundColor: isStart || isEnd ? '' : '#FACC15' }} /> 
-                        <span className={`text-sm ${isStart || isEnd ? 'font-bold text-[#1C1C1C]' : 'text-gray-600'}`}>
-                            {stop}
-                        </span>
+                    <div key={index} className="relative">
+                        {index > 0 && (
+                            <div className="border-t border-dashed border-gray-100 my-2 ml-4" />
+                        )}
+                        <div className="flex items-center justify-between py-1 ml-4">
+                            <div className="flex items-center gap-3">
+                                <div className="absolute left-[-19px] top-1/2 -translate-y-1/2 z-10 flex items-center justify-center">
+                                    {isStart ? (
+                                        <div className="w-4 h-4 rounded-full border-4 border-white bg-green-500 shadow-sm ring-1 ring-green-500/20" />
+                                    ) : isEnd ? (
+                                        <div className="w-4 h-4 rounded-full border-4 border-white bg-red-500 shadow-sm ring-1 ring-red-500/20" />
+                                    ) : (
+                                        <div className="w-4 h-4 rounded-full border-4 border-white bg-yellow-400 shadow-sm ring-1 ring-yellow-400/20" />
+                                    )}
+                                </div>
+                                <span className={`text-base ${isStart || isEnd ? 'font-bold text-[#1C1C1C]' : 'font-semibold text-gray-700'}`}>
+                                    {stop}
+                                </span>
+                                {isStart && (
+                                    <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Start</span>
+                                )}
+                                {isEnd && (
+                                    <span className="bg-red-50 text-red-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Destination</span>
+                                )}
+                                {!isStart && !isEnd && (
+                                    <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">Stop</span>
+                                )}
+                            </div>
+                            <span className="text-sm font-bold text-gray-500">
+                                {stopTime}
+                            </span>
+                        </div>
                     </div>
                 );
             })}
         </div>
       </div>
 
-      <div className="flex items-center gap-4 text-sm text-[#1C1C1C]/70 mb-5 pl-1">
-        <div className="flex items-center gap-2"><Clock className="w-4 h-4" /><span>{trip.date}, {trip.time}</span></div>
-        <div className="flex items-center gap-2"><Users className="w-4 h-4" /><span>{trip.seats} seats left</span></div>
+      {/* Papildoma informacija */}
+      <div className="flex items-center gap-6 text-sm text-gray-500 mb-5 pl-1 bg-gray-50/50 p-3 rounded-2xl border border-gray-100">
+        <div className="flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-gray-400" />
+          <span className="font-semibold text-gray-700">{trip.date}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-gray-400" />
+          <span className="font-semibold text-gray-700">{trip.time}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Users className="w-4 h-4 text-gray-400" />
+          <span className="font-semibold text-gray-700">{trip.seats} seat{trip.seats !== 1 ? 's' : ''} left</span>
+        </div>
       </div>
 
       <div className="flex items-center justify-between pt-4 border-t border-[#1C1C1C]/10">
