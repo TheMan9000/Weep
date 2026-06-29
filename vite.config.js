@@ -6,6 +6,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
+    allowedHosts: ['weep-1gbh.onrender.com'] 
+  },
+  preview: {
+    allowedHosts: ['weep-1gbh.onrender.com'] 
   },
   resolve: {
     alias: {
