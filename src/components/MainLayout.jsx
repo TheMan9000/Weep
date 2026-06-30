@@ -7,6 +7,7 @@ import { useUser } from '@/contexts/UserContext';
 import { useTrips } from '@/contexts/TripsContext';
 import { useRideRequests } from '@/contexts/RideRequestsContext';
 import { useBookings } from '@/contexts/BookingsContext';
+import logoImg from '@/Weep.png';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
@@ -126,7 +127,7 @@ const MainLayout = ({ children }) => {
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2">
               <img 
-                src="" 
+                src="/Weep.png" 
                 alt="Weep Logo" 
                 className="w-8 h-8 md:w-10 md:h-10"
               />
