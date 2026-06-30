@@ -7,7 +7,6 @@ import { useUser } from '@/contexts/UserContext';
 import { useTrips } from '@/contexts/TripsContext';
 import { useRideRequests } from '@/contexts/RideRequestsContext';
 import { useBookings } from '@/contexts/BookingsContext';
-import logoImg from '@/Weep.png';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
