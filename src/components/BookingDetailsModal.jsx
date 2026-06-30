@@ -35,7 +35,7 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
     } catch(e) { console.error(e); }
   };
 
-  return (
+return (
     <AnimatePresence>
       {isOpen && (
         <>
@@ -44,7 +44,7 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 z-50" 
+            className="fixed inset-0 bg-black/50 z-[100]" // <-- Pakeista: z-50 į z-[100]
             onClick={onClose} 
         />
         <motion.div 
@@ -53,10 +53,9 @@ const BookingDetailsModal = ({ isOpen, onClose, booking }) => {
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-50 pointer-events-none"
+            className="fixed inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center z-[101] pointer-events-none" // <-- Pakeista: z-50 į z-[101]
         >
-            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 max-w-lg w-full mx-auto pointer-events-auto shadow-2xl">
-                <div className="flex justify-between mb-4">
+            <div className="bg-white rounded-t-3xl md:rounded-3xl p-6 max-w-lg w-full mx-auto pointer-events-auto shadow-2xl">                <div className="flex justify-between mb-4">
                     <h2 className="text-2xl font-bold text-[#1C1C1C]">Booking Details</h2>
                     <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-full"><X className="w-6 h-6 text-[#1C1C1C]" /></button>
                 </div>

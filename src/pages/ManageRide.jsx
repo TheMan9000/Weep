@@ -27,6 +27,22 @@ import {
 } from 'lucide-react';
 import { CityAutocomplete } from '@/components/ui/city-autocomplete';
 
+// Pagalbinė funkcija iššifruoti pastabas bei taisykles iš JSON aprašymo lauko
+const getTripDescriptionDetails = (descriptionField) => {
+  if (!descriptionField) return { notes: '', preferences: {} };
+  try {
+    const parsed = JSON.parse(descriptionField);
+    if (parsed && typeof parsed === 'object' && (parsed.notes !== undefined || parsed.preferences)) {
+      return {
+        notes: parsed.notes || '',
+        preferences: parsed.preferences || {}
+      };
+    }
+  } catch (e) {}
+  // Atgalinis suderinamumas (jei pastabose seniau buvo išsaugotas paprastas tekstas)
+  return { notes: descriptionField, preferences: {} };
+};
+
 const ManageRide = () => {
   const { tripId } = useParams();
   const navigate = useNavigate();
@@ -45,6 +61,10 @@ const ManageRide = () => {
   
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  
+  // Būsena kelionės taisyklėms (preferencijoms) saugoti, kad jos nebūtų ištrintos redaguojant pastabas
+  const [tripPreferences, setTripPreferences] = useState({});
+  
   const [editData, setEditData] = useState({
     origin: '',
     destination: '',
@@ -71,6 +91,10 @@ const ManageRide = () => {
 
       if (tripError) throw tripError;
 
+      // Iššifruojame JSON aprašymo lauką
+      const parsedDesc = getTripDescriptionDetails(tripData.description);
+      setTripPreferences(parsedDesc.preferences || {});
+
       setTrip({
         id: tripData.id,
         driver_id: tripData.driver_id,
@@ -82,7 +106,7 @@ const ManageRide = () => {
         totalSeats: tripData.seats_total,
         price: tripData.price,
         status: tripData.status,
-        description: tripData.description,
+        description: parsedDesc.notes, // <-- Priskiriame tik tekstines pastabas
         stops: tripData.stops || []
       });
 
@@ -92,7 +116,7 @@ const ManageRide = () => {
         date: tripData.date,
         time: tripData.time,
         price: tripData.price,
-        description: tripData.description || '',
+        description: parsedDesc.notes, // <-- Priskiriame tik tekstines pastabas redaktoriui
         stops: tripData.stops || []
       });
 
@@ -166,6 +190,12 @@ const ManageRide = () => {
     }
 
     try {
+      // Prieš įrašant atgal į DB, supakuojame pastabas bei išsaugotas taisykles atgal į JSON formatą
+      const serializedDescription = JSON.stringify({
+        notes: editData.description,
+        preferences: tripPreferences
+      });
+
       const { error } = await supabase
         .from('trips')
         .update({
@@ -174,7 +204,7 @@ const ManageRide = () => {
           date: editData.date,
           time: editData.time,
           price: editData.price,
-          description: editData.description,
+          description: serializedDescription, // <-- Įrašomas supakuotas JSON
           stops: editData.stops
         })
         .eq('id', tripId);
@@ -190,7 +220,7 @@ const ManageRide = () => {
         date: editData.date,
         time: editData.time,
         price: editData.price,
-        description: editData.description,
+        description: editData.description, // <-- Vietinei būsenai priskiriame tik švarų tekstą
         stops: editData.stops
       }));
       
@@ -394,7 +424,7 @@ const ManageRide = () => {
                           id: p.passengerId 
                         })}
                       >
-                        <MessageSquare className="w-3 h-3 mr-1" /> Message
+                        <MessageCircle className="w-3 h-3 mr-1" /> Message
                       </Button>
                       <Button 
                         variant="ghost" 

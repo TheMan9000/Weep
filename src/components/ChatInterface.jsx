@@ -6,6 +6,7 @@ import { X, Send, Users, User, Loader2, MessageCircle } from 'lucide-react';
 import { useChat } from '@/contexts/ChatContext';
 import { useUser } from '@/contexts/UserContext';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { supabase } from '@/lib/supabase'; // <-- Pridėtas Supabase importas saugumo patikrai
 
 const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, otherPartyId }) => {
   const { messages, sendMessage, fetchMessages, subscribeToChat, cleanupSubscription, loading } = useChat();
@@ -14,13 +15,82 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
   const [activeTab, setActiveTab] = useState('group'); 
   const messagesEndRef = useRef(null);
 
+  // Saugumo būsenos autorizacijai tikrinti
+  const [isConfirmed, setIsConfirmed] = useState(false);
+  const [checkingAccess, setCheckingAccess] = useState(true);
+
+  // Patikriname, ar prisijungęs vartotojas turi teisę matyti grupinį pokalbį
   useEffect(() => {
-    if (isOpen && tripId) {
+    const verifyChatAccess = async () => {
+      if (!user || !tripId) {
+        setIsConfirmed(false);
+        setCheckingAccess(false);
+        return;
+      }
+
+      try {
+        setCheckingAccess(true);
+
+        // 1. Surandame tikslų vairuotojo ID (jeigu jis nebuvo perduotas per props)
+        let currentDriverId = driverId;
+        if (!currentDriverId) {
+          const { data: tripData } = await supabase
+            .from('trips')
+            .select('driver_id')
+            .eq('id', tripId)
+            .maybeSingle();
+          if (tripData) currentDriverId = tripData.driver_id;
+        }
+
+        // 2. Jeigu vartotojas yra šios kelionės vairuotojas - prieiga suteikiama
+        if (user.id === currentDriverId) {
+          setIsConfirmed(true);
+          setCheckingAccess(false);
+          return;
+        }
+
+        // 3. Jei ne vairuotojas, tikriname ar egzistuoja patvirtinta šio keleivio rezervacija
+        const { data: booking, error } = await supabase
+          .from('bookings')
+          .select('id')
+          .eq('trip_id', tripId)
+          .eq('passenger_id', user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        setIsConfirmed(!!booking);
+      } catch (err) {
+        console.error("Klaida tikrinant pokalbio teises:", err);
+        setIsConfirmed(false);
+      } finally {
+        setCheckingAccess(false);
+      }
+    };
+
+    if (isOpen) {
+      verifyChatAccess();
+    }
+  }, [isOpen, tripId, user, driverId]);
+
+  // Jeigu vartotojas nėra patvirtintas - neleidžiame jam būti "group" skirtuke
+  useEffect(() => {
+    if (!checkingAccess) {
+      if (!isConfirmed) {
+        setActiveTab('private');
+      } else {
+        setActiveTab('group');
+      }
+    }
+  }, [isConfirmed, checkingAccess]);
+
+  useEffect(() => {
+    if (isOpen && tripId && isConfirmed) {
       fetchMessages(tripId);
       subscribeToChat(tripId);
     }
     return () => cleanupSubscription();
-  }, [isOpen, tripId]);
+  }, [isOpen, tripId, isConfirmed]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -34,7 +104,7 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
 
     if (activeTab === 'private') {
       if (!driverId) {
-        console.error("Cannot send private message: Driver ID is missing.");
+        console.error("Nepavyko išsiųsti asmeninės žinutės: Vairuotojo ID nerastas.");
         return;
       }
       
@@ -42,11 +112,17 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
         if (otherPartyId) {
           recipientId = otherPartyId;
         } else {
-          console.warn("Driver cannot broadcast private messages. Select a passenger from Manage Ride.");
+          console.warn("Vairuotojas negali rašyti asmeninės žinutės be pasirinkto keleivio.");
           return; 
         }
       } else {
         recipientId = driverId;
+      }
+    } else {
+      // Saugumo patikra prieš išsiunčiant grupinę žinutę
+      if (!isConfirmed) {
+        console.error("Neturite teisės rašyti į šį grupinį pokalbį.");
+        return;
       }
     }
 
@@ -54,12 +130,14 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
       await sendMessage(tripId, inputText, recipientId, user.user_metadata?.full_name || 'User');
       setInputText('');
     } catch (error) {
-      console.error("Failed to send", error);
+      console.error("Nepavyko išsiųsti žinutės:", error);
     }
   };
 
   const filteredMessages = messages.filter(msg => {
     if (activeTab === 'group') {
+      // Saugumo filtras UI pusėje: nepatvirtintiems vartotojams negrąžiname jokių grupinių žinučių
+      if (!isConfirmed) return false;
       return !msg.recipient_id; 
     } else {
       const myId = user.id;
@@ -110,22 +188,27 @@ const ChatInterface = ({ isOpen, onClose, tripId, driverId, otherPartyName, othe
           </Button>
         </div>
         
-        <div className="px-4 pt-2 bg-white border-b">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="w-full grid grid-cols-2">
-              <TabsTrigger value="group" className="gap-2">
-                  <Users className="w-4 h-4" /> Group
-              </TabsTrigger>
-              <TabsTrigger value="private" className="gap-2">
-                  <User className="w-4 h-4" /> Private
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
+        {/* Grupinio pokalbio skirtuką (Tabs) rodome TIK patvirtintiems nariams */}
+        {isConfirmed && !checkingAccess && (
+          <div className="px-4 pt-2 bg-white border-b">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="w-full grid grid-cols-2">
+                <TabsTrigger value="group" className="gap-2">
+                    <Users className="w-4 h-4" /> Group
+                </TabsTrigger>
+                <TabsTrigger value="private" className="gap-2">
+                    <User className="w-4 h-4" /> Private
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F4F4F5]">
-          {loading ? (
-             <div className="flex justify-center pt-10"><Loader2 className="w-6 h-6 animate-spin text-gray-400"/></div>
+          {checkingAccess || loading ? (
+             <div className="flex justify-center pt-10">
+               <Loader2 className="w-6 h-6 animate-spin text-gray-400"/>
+             </div>
           ) : filteredMessages.length === 0 ? (
             <div className="text-center text-gray-400 mt-10 text-sm flex flex-col items-center">
               <MessageCircle className="w-10 h-10 mb-2 opacity-20" />
