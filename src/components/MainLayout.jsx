@@ -7,6 +7,9 @@ import { useUser } from '@/contexts/UserContext';
 import { useTrips } from '@/contexts/TripsContext';
 import { useRideRequests } from '@/contexts/RideRequestsContext';
 import { useBookings } from '@/contexts/BookingsContext';
+import { useToast } from '@/components/ui/use-toast'; // <-- Pridėtas useToast importas
+import { supabase } from '@/lib/supabase'; // <-- Pridėtas Supabase importas
+import { sendMatchEmail } from '@/lib/emails'; // <-- Pridėtas sendMatchEmail importas
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
@@ -16,7 +19,11 @@ const MainLayout = ({ children }) => {
   const { trips } = useTrips();
   const { getUserRideRequests, updateRideRequest } = useRideRequests();
   const { getUpcomingBookings } = useBookings();
+  const { toast } = useToast(); // <-- Integruotas toast
   const [matchFound, setMatchFound] = useState(null);
+  
+  // Realaus laiko neperskaitytų pranešimų būsena
+  const [hasUnread, setHasUnread] = useState(false);
 
   const navLinks =[
     { to: '/find-ride', label: 'Find a ride' },
@@ -29,6 +36,107 @@ const MainLayout = ({ children }) => {
   const myRequests = getUserRideRequests();
   const upcomingBookings = getUpcomingBookings();
 
+  // Pagalbinė funkcija neperskaitytų pranešimų badge uždėjimui
+  const setUnreadBadge = (unread) => {
+    localStorage.setItem('weep_unread_rides', unread ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('unread-rides-changed'));
+  };
+
+  // Sekame neperskaitytų pranešimų statusą vietinėje saugykloje (Desktop atvaizdavimui)
+  useEffect(() => {
+    const checkUnread = () => {
+      setHasUnread(localStorage.getItem('weep_unread_rides') === 'true');
+    };
+    checkUnread();
+
+    window.addEventListener('unread-rides-changed', checkUnread);
+    return () => window.removeEventListener('unread-rides-changed', checkUnread);
+  }, []);
+
+  // Realaus laiko Supabase klausytuvas pokyčiams ir žinutėms stebėti
+  useEffect(() => {
+    if (!user) return;
+
+    const channel = supabase
+      .channel('realtime-global-notifs')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'messages',
+      }, (payload) => {
+        const newMsg = payload.new;
+        if (newMsg.sender_id === user.id) return;
+
+        // Tikriname, ar žinutė skirta mums asmeniškai, ar esame kelionės grupiniame pokalbyje
+        const isRecipient = newMsg.recipient_id === user.id;
+        const isGroupParticipant = !newMsg.recipient_id && (
+          upcomingBookings.some(b => b.trip_id === newMsg.trip_id) ||
+          trips.some(t => t.id === newMsg.trip_id && t.driverId === user.id)
+        );
+
+        if (isRecipient || isGroupParticipant) {
+          setUnreadBadge(true); // Uždedame raudoną indikatorių prie „My Rides“
+          toast({
+            title: `💬 Nauja žinutė nuo ${newMsg.sender_name}`,
+            description: newMsg.content.length > 55 ? `${newMsg.content.slice(0, 55)}...` : newMsg.content,
+          });
+        }
+      })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'bookings',
+      }, (payload) => {
+        const booking = payload.new || payload.old;
+        if (booking && booking.passenger_id === user.id) {
+          setUnreadBadge(true);
+          if (payload.eventType === 'DELETE') {
+            toast({
+              variant: 'destructive',
+              title: '❌ Rezervacija atšaukta',
+              description: 'Jūsų kelionės rezervacija buvo pašalinta arba atšaukta.',
+            });
+          } else {
+            toast({
+              title: '🔄 Rezervacija atnaujinta',
+              description: 'Kelionės rezervacijos detalės buvo pakeistos.',
+            });
+          }
+        }
+      })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'trips',
+      }, (payload) => {
+        const trip = payload.new || payload.old;
+        if (trip) {
+          const isMyBookedTrip = upcomingBookings.some(b => b.trip_id === trip.id);
+          if (isMyBookedTrip) {
+            setUnreadBadge(true);
+            if (payload.eventType === 'DELETE' || trip.status === 'cancelled') {
+              toast({
+                variant: 'destructive',
+                title: '🚨 Kelionė atšaukta!',
+                description: `Vairuotojas atšaukė jūsų būsimą kelionę ${trip.origin} -> ${trip.destination}.`,
+              });
+            } else {
+              toast({
+                title: '🔄 Kelionės pokytis!',
+                description: `Pasikeitė jūsų būsimos kelionės ${trip.origin} -> ${trip.destination} detalės.`,
+              });
+            }
+          }
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user, upcomingBookings, trips]);
+
+  // Kelionės matchinimo logika
   useEffect(() => {
     if (!user || trips.length === 0 || myRequests.length === 0) return;
 
@@ -113,6 +221,29 @@ const MainLayout = ({ children }) => {
 
       if (match) {
         setMatchFound({ request: req, trip: match });
+        
+        // Uždedame raudoną indikatorių prie „My Rides“
+        setUnreadBadge(true);
+
+        // In-app Pranešimas (Toast)
+        toast({
+          title: "🎉 Rastas kelionės atitikmuo!",
+          description: `Rasta kelionė jūsų maršrutu: ${match.from} -> ${match.to}`,
+        });
+
+        // El. laiško siuntimas keleiviui (jei pasirinko)
+        if (req.emailNotify) {
+          sendMatchEmail({
+            toEmail: user.email,
+            passengerName: user.user_metadata?.full_name || 'Vartotojau',
+            fromCity: match.from,
+            toCity: match.to,
+            tripDate: match.date,
+            tripTime: match.time,
+            tripId: match.id
+          });
+        }
+
         localStorage.setItem('weep_notified_matches', JSON.stringify([...notifiedMatches, `${req.id}-${match.id}`]));
         break; 
       }
@@ -126,7 +257,7 @@ const MainLayout = ({ children }) => {
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2">
               <img 
-                src="/Weep.png" 
+                src="" 
                 alt="Weep Logo" 
                 className="w-8 h-8 md:w-10 md:h-10"
               />
@@ -134,19 +265,26 @@ const MainLayout = ({ children }) => {
             </Link>
 
             <div className="hidden md:flex items-center gap-8">
-              {navLinks.map(link => (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  className={`font-bold text-sm transition-colors ${
-                    isActive(link.to) 
-                      ? 'text-[#1C1C1C]' 
-                      : 'text-[#1C1C1C]/60 hover:text-[#1C1C1C]'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {navLinks.map(link => {
+                const isRidesLink = link.to === '/rides';
+                return (
+                  <Link
+                    key={link.to}
+                    to={link.to}
+                    className={`font-bold text-sm transition-colors relative ${
+                      isActive(link.to) 
+                        ? 'text-[#1C1C1C]' 
+                        : 'text-[#1C1C1C]/60 hover:text-[#1C1C1C]'
+                    }`}
+                  >
+                    {link.label}
+                    {/* Raudonas Desktop pranešimo taškas */}
+                    {isRidesLink && hasUnread && (
+                      <span className="absolute -top-1 -right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+                    )}
+                  </Link>
+                );
+              })}
               
               {user && (
                 <Link

@@ -39,7 +39,6 @@ const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked 
     return <span className={`px-3 py-1 rounded-full text-xs font-semibold ${config.bg} ${config.text}`}>{config.label}</span>;
   };
 
-  // Iššifruojame automobilio duomenis iš JSON
   const getCarDetails = (carField) => {
     if (!carField) return null;
     try {
@@ -70,6 +69,13 @@ const TripCard = ({ trip, showStatus = false, onBook, onChat, isOwner, isBooked 
           <div className="flex items-center gap-2 mb-1">
             <h3 className="font-bold text-[#1C1C1C] truncate text-lg">{trip.driver}</h3>
             {trip.verified && <CheckCircle className="w-4 h-4 text-green-600 fill-green-600 flex-shrink-0" />}
+            
+            {/* Sumanus atstumo iki vartotojo indikatorius */}
+            {trip.distanceToUser !== undefined && trip.distanceToUser !== Infinity && (
+               <span className="bg-blue-50 text-blue-700 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ml-auto shrink-0 flex items-center gap-1 shadow-sm border border-blue-100">
+                 📍 {trip.distanceToUser.toFixed(0)} km
+               </span>
+            )}
           </div>
           <p className="text-sm text-[#1C1C1C]/60">{carText}</p>
         </div>

@@ -35,7 +35,6 @@ const RouteWithAvailability = ({ trip, bookings =[] }) => {
 
     return (
         <div className="relative pl-6 my-4">
-            {/* Šoninis linijos gradientas */}
             <div className="absolute top-4 bottom-4 left-[7px] w-1 bg-gradient-to-b from-green-500 via-yellow-400 to-red-500 rounded-full" />
             
             <div className="space-y-0">
@@ -59,7 +58,6 @@ const RouteWithAvailability = ({ trip, bookings =[] }) => {
                             <div className="ml-4 py-1">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        {/* Šviečiantis taškas */}
                                         <div className="absolute left-[-19px] top-[14px] -translate-y-1/2 z-10 flex items-center justify-center">
                                             {isStart ? (
                                                 <div className="w-4 h-4 rounded-full border-4 border-white bg-green-500 shadow-sm ring-1 ring-green-500/20" />
@@ -127,6 +125,12 @@ const MyRides = () => {
   const[requestModalOpen, setRequestModalOpen] = useState(false);
   const[requestToEdit, setRequestToEdit] = useState(null);
   const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
+
+  // Automatiškai nusitrina indikatorius (badge) prie „My Rides“ atidarius šį puslapį
+  useEffect(() => {
+    localStorage.setItem('weep_unread_rides', 'false');
+    window.dispatchEvent(new CustomEvent('unread-rides-changed'));
+  }, []);
 
   useEffect(() => {
     if (!user || activeTab !== 'driver') return;
@@ -339,7 +343,7 @@ const MyRides = () => {
                      </TabsContent>
                 </Tabs>
             </TabsContent>
-         </Tabs>
+          </Tabs>
       </div>
       
       <BookingDetailsModal isOpen={bookingModalOpen} onClose={() => setBookingModalOpen(false)} booking={selectedBooking} />

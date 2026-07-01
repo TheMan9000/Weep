@@ -24,7 +24,7 @@ import { CityAutocomplete } from '@/components/ui/city-autocomplete';
 import TripCard from '@/components/TripCard';
 import ChatInterface from '@/components/ChatInterface';
 import { useLocation } from 'react-router-dom';
-import { findNearestCity, findNearestLocationWithTrips } from '@/lib/utils';
+import { findNearestCity, findNearestLocationWithTrips, getDistanceFromLatLonInKm } from '@/lib/utils'; // <-- Importuotas getDistanceFromLatLonInKm
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
 
@@ -64,6 +64,9 @@ const FindRide = () => {
   const [itemsPerPage, setItemsPerPage] = useState(15);
   const[chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
   
+  // Lokacijos sekimo būsenos intelektualiam filtravimui
+  const [userCoords, setUserCoords] = useState(null);
+  const [locationPermissionStatus, setLocationPermissionStatus] = useState('prompt'); // 'prompt' | 'granted' | 'denied'
   const [locationDetected, setLocationDetected] = useState(false);
   const[isLocating, setIsLocating] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -109,26 +112,49 @@ const FindRide = () => {
       }
   };
 
+  // Pirminis lokacijos patikrinimas (užkraunamas koordinačių gavimas rikiavimui)
   useEffect(() => {
     if (tripsLoading) return;
-    if (!searchParams.from && !location.state?.from && !locationDetected && "geolocation" in navigator) {
+    if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
-        (position) => detectSmartLocation(position.coords),
-        () => {}, { timeout: 5000 }
+        (position) => {
+          setUserCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+          setLocationPermissionStatus('granted');
+          
+          // Tik jei nieko neįvesta, automatiškai užpildome „Iš kur“ lauką
+          if (!searchParams.from && !location.state?.from && !locationDetected) {
+            detectSmartLocation(position.coords);
+          }
+        },
+        (error) => {
+          if (error.code === error.PERMISSION_DENIED) {
+            setLocationPermissionStatus('denied');
+          } else {
+            setLocationPermissionStatus('error');
+          }
+        },
+        { timeout: 5000 }
       );
+    } else {
+      setLocationPermissionStatus('unsupported');
     }
-  },[location.state, locationDetected, searchParams.from, trips, tripsLoading]);
+  }, [location.state, tripsLoading]);
 
   const handleLocateMe = () => {
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
         (position) => {
             setIsLocating(false);
+            setUserCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+            setLocationPermissionStatus('granted');
             detectSmartLocation(position.coords);
         },
         (error) => {
             setIsLocating(false);
-            toast({ variant: "destructive", title: "Vietos nustatymas nepavyko", description: "Nepavyko gauti leidimo vietelei." });
+            if (error.code === error.PERMISSION_DENIED) {
+              setLocationPermissionStatus('denied');
+            }
+            toast({ variant: "destructive", title: "Vietos nustatymas nepavyko", description: "Nepavyko gauti leidimo jūsų vietovei." });
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -184,8 +210,31 @@ const FindRide = () => {
       return true;
     });
 
-    setFilteredTrips(results);
-  }, [searchParams, trips]);
+    // Intelektuali rikiavimo (rūšiavimo) logika
+    if (userCoords) {
+      // 1. Jeigu suteikta lokacija: apskaičiuojame atstumus ir rikiuojame nuo mažiausio
+      const resultsWithDistance = results.map(trip => {
+        const tripLat = trip.coords?.from?.[0];
+        const tripLon = trip.coords?.from?.[1];
+        if (tripLat !== undefined && tripLon !== undefined) {
+          const distance = getDistanceFromLatLonInKm(userCoords.latitude, userCoords.longitude, tripLat, tripLon);
+          return { ...trip, distanceToUser: distance };
+        }
+        return { ...trip, distanceToUser: Infinity };
+      });
+
+      resultsWithDistance.sort((a, b) => a.distanceToUser - b.distanceToUser);
+      setFilteredTrips(resultsWithDistance);
+    } else {
+      // 2. Jeigu lokacija atmesta (fallback): rikiuojame chronologiškai pagal artimiausią kelionės laiką
+      const resultsChronological = [...results].sort((a, b) => {
+         const dateA = new Date(`${a.date}T${a.time || '00:00'}:00`);
+         const dateB = new Date(`${b.date}T${b.time || '00:00'}:00`);
+         return dateA - dateB;
+      });
+      setFilteredTrips(resultsChronological);
+    }
+  }, [searchParams, trips, userCoords]);
 
   const swapLocations = () => {
     setSearchParams(prev => ({ ...prev, from: prev.to, to: prev.from }));
@@ -423,6 +472,29 @@ const FindRide = () => {
                 <Search className="w-5 h-5 mr-2" /> Search Rides
             </Button>
           </div>
+
+          {/* Išmanusis pranešimas nesant įjungtos lokacijos leidimo */}
+          {locationPermissionStatus !== 'granted' && (
+            <div className="bg-amber-50 border border-amber-100 rounded-3xl p-5 mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-sm">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 animate-bounce" />
+                <div>
+                  <h4 className="font-bold text-amber-900 text-sm">Rezultatai nerikiuojami pagal jūsų vietovę</h4>
+                  <p className="text-xs text-amber-700 mt-1 max-w-xl leading-relaxed">
+                    Suteikite leidimą naudoti jūsų vietovės koordinates, kad sistemoje matytumėte keliones, prasidedančias arčiausiai jūsų dabartinės vietos. Šiuo metu pasiūlymus rodome chronologine tvarka (pagal artimiausią datą).
+                  </p>
+                </div>
+              </div>
+              <Button 
+                onClick={handleLocateMe} 
+                disabled={isLocating}
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-10 px-5 rounded-full shrink-0 shadow-sm"
+              >
+                {isLocating ? <Loader2 className="w-4 h-4 animate-spin mr-1"/> : <Crosshair className="w-4 h-4 mr-1" />}
+                Nustatyti mano vietą
+              </Button>
+            </div>
+          )}
 
           <Tabs value={view} onValueChange={setView} className="w-full">
             <div className="flex justify-between items-center mb-6">
