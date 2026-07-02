@@ -6,10 +6,13 @@ import MainLayout from '@/components/MainLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { useTrips } from '@/contexts/TripsContext';
 import { useUser } from '@/contexts/UserContext'; 
+import { useRideRequests } from '@/contexts/RideRequestsContext'; 
+import { useChat } from '@/contexts/ChatContext'; 
 import { supabase } from '@/lib/supabase';
 import ChatInterface from '@/components/ChatInterface';
 import {
@@ -23,11 +26,10 @@ import {
 import { 
   ArrowLeft, Calendar, Users, Euro, 
   MessageSquare, Trash2, UserCheck, AlertCircle, Loader2, X,
-  Plus, ArrowRight
+  Plus, ArrowRight, Sparkles
 } from 'lucide-react';
 import { CityAutocomplete } from '@/components/ui/city-autocomplete';
 
-// Pagalbinė funkcija iššifruoti pastabas bei taisykles iš JSON aprašymo lauko
 const getTripDescriptionDetails = (descriptionField) => {
   if (!descriptionField) return { notes: '', preferences: {} };
   try {
@@ -39,8 +41,42 @@ const getTripDescriptionDetails = (descriptionField) => {
       };
     }
   } catch (e) {}
-  // Atgalinis suderinamumas (jei pastabose seniau buvo išsaugotas paprastas tekstas)
   return { notes: descriptionField, preferences: {} };
+};
+
+const findMatchingRequests = (newTrip, allRequests) => {
+  if (!newTrip || !allRequests) return [];
+  
+  const tripRoute = [newTrip.from, ...(newTrip.stops || []), newTrip.to].map(c => c.toLowerCase());
+  const tripDate = new Date(newTrip.date);
+  tripDate.setHours(0,0,0,0);
+
+  return allRequests.filter(req => {
+    if (req.status && req.status !== 'active') return false;
+
+    const fromIdx = tripRoute.findIndex(c => c.includes(req.from.toLowerCase()));
+    const toIdx = tripRoute.findIndex(c => c.includes(req.to.toLowerCase()));
+    if (fromIdx === -1 || toIdx === -1 || fromIdx >= toIdx) return false;
+
+    if (req.dateRange?.from) {
+        const reqFromDate = new Date(req.dateRange.from);
+        reqFromDate.setHours(0,0,0,0);
+        if (tripDate < reqFromDate) return false;
+    }
+    if (req.dateRange?.to) {
+        const reqToDate = new Date(req.dateRange.to);
+        reqToDate.setHours(0,0,0,0);
+        if (tripDate > reqToDate) return false;
+    } else if (req.dateRange?.from) {
+        const reqFromDate = new Date(req.dateRange.from);
+        reqFromDate.setHours(0,0,0,0);
+        if (tripDate.getTime() !== reqFromDate.getTime()) return false;
+    }
+
+    if (parseInt(req.seatsNeeded, 10) > trip.seats) return false;
+
+    return true;
+  });
 };
 
 const ManageRide = () => {
@@ -49,6 +85,8 @@ const ManageRide = () => {
   const { toast } = useToast();
   const { deleteTrip } = useTrips();
   const { user } = useUser(); 
+  const { requests } = useRideRequests(); 
+  const { sendMessage } = useChat(); 
 
   const [trip, setTrip] = useState(null);
   const [passengers, setPassengers] = useState([]);
@@ -62,8 +100,9 @@ const ManageRide = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
-  // Būsena kelionės taisyklėms (preferencijoms) saugoti, kad jos nebūtų ištrintos redaguojant pastabas
+  const [matchedRequests, setMatchedRequests] = useState([]);
   const [tripPreferences, setTripPreferences] = useState({});
+  const [declinedMatchIds, setDeclinedMatchIds] = useState([]);
   
   const [editData, setEditData] = useState({
     origin: '',
@@ -79,6 +118,22 @@ const ManageRide = () => {
     fetchRideDetails();
   }, [tripId]);
 
+  useEffect(() => {
+    const savedDeclined = localStorage.getItem(`weep_declined_matches_${tripId}`);
+    if (savedDeclined) {
+      setDeclinedMatchIds(JSON.parse(savedDeclined));
+    }
+  }, [tripId]);
+
+  useEffect(() => {
+    if (trip && requests.length > 0 && trip.seats > 0) {
+       const matches = findMatchingRequests(trip, requests).filter(req => !declinedMatchIds.includes(req.id));
+       setMatchedRequests(matches);
+    } else {
+       setMatchedRequests([]);
+    }
+  }, [trip, requests, declinedMatchIds]);
+
   const fetchRideDetails = async () => {
     try {
       setLoading(true);
@@ -91,7 +146,6 @@ const ManageRide = () => {
 
       if (tripError) throw tripError;
 
-      // Iššifruojame JSON aprašymo lauką
       const parsedDesc = getTripDescriptionDetails(tripData.description);
       setTripPreferences(parsedDesc.preferences || {});
 
@@ -106,7 +160,7 @@ const ManageRide = () => {
         totalSeats: tripData.seats_total,
         price: tripData.price,
         status: tripData.status,
-        description: parsedDesc.notes, // <-- Priskiriame tik tekstines pastabas
+        description: parsedDesc.notes,
         stops: tripData.stops || []
       });
 
@@ -116,7 +170,7 @@ const ManageRide = () => {
         date: tripData.date,
         time: tripData.time,
         price: tripData.price,
-        description: parsedDesc.notes, // <-- Priskiriame tik tekstines pastabas redaktoriui
+        description: parsedDesc.notes,
         stops: tripData.stops || []
       });
 
@@ -166,6 +220,65 @@ const ManageRide = () => {
     setEditData(prev => ({ ...prev, stops: newStops }));
   };
 
+  const handleAcceptPassenger = async (req) => {
+    setIsSaving(true);
+    try {
+      const { error: bookingError } = await supabase.from('bookings').insert([{
+        trip_id: trip.id,
+        passenger_id: req.user,
+        seats_booked: parseInt(req.seatsNeeded, 10),
+        total_price: parseFloat((trip.price * req.seatsNeeded).toFixed(2)),
+        pickup_location: req.from,
+        dropoff_location: req.to
+      }]);
+
+      if (bookingError) throw bookingError;
+
+      updateRideRequest(req.id, { status: 'fulfilled' });
+
+      toast({
+        title: "Keleivis priimtas! 🎉",
+        description: `Vietos kelionėje sėkmingai rezervuotos (${req.from} → ${req.to}, ${req.seatsNeeded} vt.).`
+      });
+
+      await fetchRideDetails();
+    } catch (err) {
+      console.error("Nepavyko rankiniu būdu priimti keleivio:", err);
+      toast({ variant: "destructive", title: "Klaida", description: "Nepavyko pridėti keleivio." });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeclinePassenger = (reqId) => {
+    const updated = [...declinedMatchIds, reqId];
+    setDeclinedMatchIds(updated);
+    localStorage.setItem(`weep_declined_matches_${tripId}`, JSON.stringify(updated));
+    toast({
+      description: "Pasiūlymas atmestas."
+    });
+  };
+
+  const handleInvitePassengerFromManage = async (req) => {
+    try {
+      const inviteMsg = `Sveiki! Turiu laisvų vietų kelionėje jūsų ieškomu maršrutu (${trip.from} → ${trip.to}, ${trip.date} ${trip.time}). Ar norėtumėte vykti kartu? Prisijungti galite čia: ${window.location.origin}/trip/${trip.id}`;
+      await sendMessage(tripId, inviteMsg, req.user, user.user_metadata?.full_name || 'Driver');
+
+      toast({
+        title: "Pasiūlymas išsiųstas! ✉️",
+        description: "Keleiviui sėkmingai išsiųsta asmeninė žinutė."
+      });
+
+      openChat({
+        name: "Keleivis",
+        id: req.user
+      });
+    } catch (err) {
+      console.error(err);
+      toast({ variant: 'destructive', title: "Klaida", description: "Nepavyko išsiųsti pasiūlymo." });
+    }
+  };
+
   const handleSaveChanges = async (e) => {
     e.preventDefault();
     setIsSaving(true);
@@ -190,7 +303,6 @@ const ManageRide = () => {
     }
 
     try {
-      // Prieš įrašant atgal į DB, supakuojame pastabas bei išsaugotas taisykles atgal į JSON formatą
       const serializedDescription = JSON.stringify({
         notes: editData.description,
         preferences: tripPreferences
@@ -204,7 +316,7 @@ const ManageRide = () => {
           date: editData.date,
           time: editData.time,
           price: editData.price,
-          description: serializedDescription, // <-- Įrašomas supakuotas JSON
+          description: serializedDescription,
           stops: editData.stops
         })
         .eq('id', tripId);
@@ -220,7 +332,7 @@ const ManageRide = () => {
         date: editData.date,
         time: editData.time,
         price: editData.price,
-        description: editData.description, // <-- Vietinei būsenai priskiriame tik švarų tekstą
+        description: editData.description,
         stops: editData.stops
       }));
       
@@ -380,6 +492,61 @@ const ManageRide = () => {
                 </div>
             )}
           </motion.div>
+
+          {trip.seats > 0 && matchedRequests.length > 0 && (
+            <div className="mb-8">
+              <h2 className="text-lg font-bold text-[#1C1C1C] mb-3 px-2 flex items-center gap-2">
+                 <Sparkles className="w-5 h-5 text-[#FFD43B]" /> Atsirado naujas matchinantis keleivis!
+              </h2>
+              <p className="text-xs text-gray-500 mb-4 px-2">Šie keleiviai ieško kelionės jūsų maršrutu. Galite juos priimti arba atmesti pasiūlymą.</p>
+              
+              <div className="space-y-3">
+                 {matchedRequests.map(req => (
+                    <div key={req.id} className="bg-white p-5 rounded-2xl shadow-md border border-gray-100 flex flex-col justify-between gap-4">
+                       <div>
+                          <div className="flex justify-between items-start mb-2">
+                             <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center text-xs font-bold text-yellow-700">
+                                   K
+                                </div>
+                                <div>
+                                   <span className="font-bold text-sm text-gray-800">Keleivis</span>
+                                   <p className="text-[10px] text-gray-400">Pateikta užklausa</p>
+                                </div>
+                             </div>
+                             <span className="bg-yellow-100 text-yellow-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                                {req.seatsNeeded} vt.
+                             </span>
+                          </div>
+                          <p className="text-base font-bold text-gray-800 mt-2">{req.from} → {req.to}</p>
+                          {req.note && (
+                             <p className="text-xs text-gray-500 italic bg-gray-50 p-2.5 rounded-xl mt-2 border border-dashed">
+                                "{req.note}"
+                             </p>
+                          )}
+                       </div>
+                       
+                       <div className="flex gap-2 w-full">
+                          <Button 
+                            onClick={() => handleAcceptPassenger(req)}
+                            disabled={isSaving}
+                            className="flex-1 bg-[#22c55e] text-white hover:bg-green-600 rounded-full text-xs h-10 font-bold"
+                          >
+                             Priimti keleivį
+                          </Button>
+                          <Button 
+                            onClick={() => handleDeclinePassenger(req.id)}
+                            variant="ghost"
+                            className="flex-1 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-full text-xs h-10 font-bold"
+                          >
+                             Atmesti
+                          </Button>
+                       </div>
+                    </div>
+                 ))}
+              </div>
+            </div>
+          )}
 
           <h2 className="text-lg font-bold text-[#1C1C1C] mb-4 px-2">Passengers</h2>
           <div className="space-y-4 mb-8">

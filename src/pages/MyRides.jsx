@@ -126,7 +126,6 @@ const MyRides = () => {
   const[requestToEdit, setRequestToEdit] = useState(null);
   const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, driverId: null, otherPartyName: '' });
 
-  // Automatiškai nusitrina indikatorius (badge) prie „My Rides“ atidarius šį puslapį
   useEffect(() => {
     localStorage.setItem('weep_unread_rides', 'false');
     window.dispatchEvent(new CustomEvent('unread-rides-changed'));

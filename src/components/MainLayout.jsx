@@ -7,22 +7,21 @@ import { useUser } from '@/contexts/UserContext';
 import { useTrips } from '@/contexts/TripsContext';
 import { useRideRequests } from '@/contexts/RideRequestsContext';
 import { useBookings } from '@/contexts/BookingsContext';
-import { useToast } from '@/components/ui/use-toast'; // <-- Pridėtas useToast importas
-import { supabase } from '@/lib/supabase'; // <-- Pridėtas Supabase importas
-import { sendMatchEmail } from '@/lib/emails'; // <-- Pridėtas sendMatchEmail importas
+import { useToast } from '@/components/ui/use-toast'; 
+import { supabase } from '@/lib/supabase'; 
+import { sendMatchEmail, sendDriverAutoAcceptEmail } from '@/lib/emails';  
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const MainLayout = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, openLoginModal } = useUser(); 
-  const { trips } = useTrips();
-  const { getUserRideRequests, updateRideRequest } = useRideRequests();
-  const { getUpcomingBookings } = useBookings();
-  const { toast } = useToast(); // <-- Integruotas toast
+  const { trips, fetchTrips } = useTrips();
+  const { getUserRideRequests, updateRideRequest, requests } = useRideRequests(); 
+  const { getUpcomingBookings, fetchBookings } = useBookings();
+  const { toast } = useToast(); 
   const [matchFound, setMatchFound] = useState(null);
   
-  // Realaus laiko neperskaitytų pranešimų būsena
   const [hasUnread, setHasUnread] = useState(false);
 
   const navLinks =[
@@ -36,13 +35,11 @@ const MainLayout = ({ children }) => {
   const myRequests = getUserRideRequests();
   const upcomingBookings = getUpcomingBookings();
 
-  // Pagalbinė funkcija neperskaitytų pranešimų badge uždėjimui
   const setUnreadBadge = (unread) => {
     localStorage.setItem('weep_unread_rides', unread ? 'true' : 'false');
     window.dispatchEvent(new CustomEvent('unread-rides-changed'));
   };
 
-  // Sekame neperskaitytų pranešimų statusą vietinėje saugykloje (Desktop atvaizdavimui)
   useEffect(() => {
     const checkUnread = () => {
       setHasUnread(localStorage.getItem('weep_unread_rides') === 'true');
@@ -53,7 +50,123 @@ const MainLayout = ({ children }) => {
     return () => window.removeEventListener('unread-rides-changed', checkUnread);
   }, []);
 
-  // Realaus laiko Supabase klausytuvas pokyčiams ir žinutėms stebėti
+  useEffect(() => {
+    if (!user || trips.length === 0 || requests.length === 0) return;
+
+    const myDriverTrips = trips.filter(t => t.driverId === user.id && t.status === 'upcoming');
+    if (myDriverTrips.length === 0) return;
+
+    const notifiedDriverMatches = JSON.parse(localStorage.getItem('weep_notified_driver_matches') || '[]');
+
+    const checkDriverMatches = async () => {
+      for (const trip of myDriverTrips) {
+        let autoAccept = false;
+        try {
+          const parsed = JSON.parse(trip.description);
+          autoAccept = parsed.autoAccept || false;
+        } catch (e) {}
+
+        if (trip.seats <= 0) continue;
+
+        const tripRoute = [trip.from, ...(trip.stops || []), trip.to].map(c => c.toLowerCase());
+        const tripDate = new Date(trip.date);
+        tripDate.setHours(0,0,0,0);
+
+        const matchingReq = requests.find(req => {
+          if (req.status && req.status !== 'active') return false;
+          if (req.user === user.id) return false;
+
+          if (notifiedDriverMatches.includes(`${trip.id}-${req.id}`)) return false;
+
+          const fromIdx = tripRoute.findIndex(c => c.includes(req.from.toLowerCase()));
+          const toIdx = tripRoute.findIndex(c => c.includes(req.to.toLowerCase()));
+          if (fromIdx === -1 || toIdx === -1 || fromIdx >= toIdx) return false;
+
+          if (req.dateRange?.from) {
+              const reqFromDate = new Date(req.dateRange.from);
+              reqFromDate.setHours(0,0,0,0);
+              if (tripDate < reqFromDate) return false;
+          }
+          if (req.dateRange?.to) {
+              const reqToDate = new Date(req.dateRange.to);
+              reqToDate.setHours(0,0,0,0);
+              if (tripDate > reqToDate) return false;
+          } else if (req.dateRange?.from) {
+              const reqFromDate = new Date(req.dateRange.from);
+              reqFromDate.setHours(0,0,0,0);
+              if (tripDate.getTime() !== reqFromDate.getTime()) return false;
+          }
+
+          if (parseInt(req.seatsNeeded, 10) > trip.seats) return false;
+
+          return true;
+        });
+
+        if (matchingReq) {
+          notifiedDriverMatches.push(`${trip.id}-${matchingReq.id}`);
+          localStorage.setItem('weep_notified_driver_matches', JSON.stringify(notifiedDriverMatches));
+
+          if (autoAccept) {
+            try {
+              const { error } = await supabase.from('bookings').insert([{
+                trip_id: trip.id,
+                passenger_id: matchingReq.user,
+                seats_booked: parseInt(matchingReq.seatsNeeded, 10),
+                total_price: parseFloat((trip.price * matchingReq.seatsNeeded).toFixed(2)),
+                pickup_location: matchingReq.from,
+                dropoff_location: matchingReq.to
+              }]);
+
+              if (error) throw error;
+
+              setUnreadBadge(true);
+              updateRideRequest(matchingReq.id, { status: 'fulfilled' });
+              
+              await fetchTrips();
+              await fetchBookings();
+
+              const { data: driverProfile } = await supabase
+                .from('profiles')
+                .select('full_name')
+                .eq('id', trip.driverId)
+                .maybeSingle();
+
+              sendDriverAutoAcceptEmail({
+                toEmail: user.email,
+                driverName: driverProfile?.full_name || 'Vairuotojau',
+                passengerName: 'Keleivis',
+                fromCity: matchingReq.from,
+                toCity: matchingReq.to,
+                tripDate: trip.date,
+                seatsBooked: matchingReq.seatsNeeded,
+                tripId: trip.id
+              });
+
+              toast({
+                title: "🚗 Keleivis priimtas automatiškai!",
+                description: `Keleivis (${matchingReq.from} → ${matchingReq.to}, ${matchingReq.seatsNeeded} vt.) automatiškai rezervavo vietą jūsų kelionėje!`,
+                duration: 6000
+              });
+
+            } catch (err) {
+              console.error("Auto accept booking failed:", err);
+            }
+          } else {
+            setUnreadBadge(true);
+            toast({
+              title: "🙋‍♂️ Naujas keleivio pasiūlymas!",
+              description: `Keleivis ieško kelionės jūsų maršrutu (${matchingReq.from} → ${matchingReq.to}). Rankiniu būdu patvirtinkite jį per kelionės valdymą!`,
+              duration: 6000
+            });
+          }
+          break; 
+        }
+      }
+    };
+
+    checkDriverMatches();
+  }, [user, trips, requests]);
+
   useEffect(() => {
     if (!user) return;
 
@@ -67,7 +180,6 @@ const MainLayout = ({ children }) => {
         const newMsg = payload.new;
         if (newMsg.sender_id === user.id) return;
 
-        // Tikriname, ar žinutė skirta mums asmeniškai, ar esame kelionės grupiniame pokalbyje
         const isRecipient = newMsg.recipient_id === user.id;
         const isGroupParticipant = !newMsg.recipient_id && (
           upcomingBookings.some(b => b.trip_id === newMsg.trip_id) ||
@@ -75,7 +187,7 @@ const MainLayout = ({ children }) => {
         );
 
         if (isRecipient || isGroupParticipant) {
-          setUnreadBadge(true); // Uždedame raudoną indikatorių prie „My Rides“
+          setUnreadBadge(true);
           toast({
             title: `💬 Nauja žinutė nuo ${newMsg.sender_name}`,
             description: newMsg.content.length > 55 ? `${newMsg.content.slice(0, 55)}...` : newMsg.content,
@@ -136,7 +248,6 @@ const MainLayout = ({ children }) => {
     };
   }, [user, upcomingBookings, trips]);
 
-  // Kelionės matchinimo logika
   useEffect(() => {
     if (!user || trips.length === 0 || myRequests.length === 0) return;
 
@@ -221,17 +332,13 @@ const MainLayout = ({ children }) => {
 
       if (match) {
         setMatchFound({ request: req, trip: match });
-        
-        // Uždedame raudoną indikatorių prie „My Rides“
         setUnreadBadge(true);
 
-        // In-app Pranešimas (Toast)
         toast({
           title: "🎉 Rastas kelionės atitikmuo!",
           description: `Rasta kelionė jūsų maršrutu: ${match.from} -> ${match.to}`,
         });
 
-        // El. laiško siuntimas keleiviui (jei pasirinko)
         if (req.emailNotify) {
           sendMatchEmail({
             toEmail: user.email,
@@ -278,7 +385,6 @@ const MainLayout = ({ children }) => {
                     }`}
                   >
                     {link.label}
-                    {/* Raudonas Desktop pranešimo taškas */}
                     {isRidesLink && hasUnread && (
                       <span className="absolute -top-1 -right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse" />
                     )}

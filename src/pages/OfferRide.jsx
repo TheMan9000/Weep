@@ -12,9 +12,11 @@ import { useToast } from '@/components/ui/use-toast';
 import { MapPin, Calendar, Clock, Users, Euro, CheckCircle, Plus, X, Car, Sparkles } from 'lucide-react';
 import { useTrips } from '@/contexts/TripsContext';
 import { useUser } from '@/contexts/UserContext';
+import { useRideRequests } from '@/contexts/RideRequestsContext'; 
+import { useChat } from '@/contexts/ChatContext'; 
 import { CityAutocomplete } from '@/components/ui/city-autocomplete';
+import ChatInterface from '@/components/ChatInterface'; 
 
-// 10 privalomų kelionės preferencų sąrašas (pagal specifikaciją)
 const PREFERENCE_OPTIONS = [
   { id: 'women_only', label: 'Tik moterys', desc: 'Kelionė skirta tik moterims' },
   { id: 'quiet_trip', label: 'Tyli kelionė', desc: 'Be pokalbių / ramus važiavimas' },
@@ -28,15 +30,57 @@ const PREFERENCE_OPTIONS = [
   { id: 'bank_transfer', label: 'Apmokėjimas pavedimu', desc: 'Apmokėjimo tipas' }
 ];
 
+const findMatchingRequests = (newTrip, allRequests) => {
+  if (!newTrip || !allRequests) return [];
+  
+  const tripRoute = [newTrip.from, ...(newTrip.stops || []), newTrip.to].map(c => c.toLowerCase());
+  const tripDate = new Date(newTrip.date);
+  tripDate.setHours(0,0,0,0);
+
+  return allRequests.filter(req => {
+    if (req.status && req.status !== 'active') return false;
+
+    const fromIdx = tripRoute.findIndex(c => c.includes(req.from.toLowerCase()));
+    const toIdx = tripRoute.findIndex(c => c.includes(req.to.toLowerCase()));
+    if (fromIdx === -1 || toIdx === -1 || fromIdx >= toIdx) return false;
+
+    if (req.dateRange?.from) {
+        const reqFromDate = new Date(req.dateRange.from);
+        reqFromDate.setHours(0,0,0,0);
+        if (tripDate < reqFromDate) return false;
+    }
+    if (req.dateRange?.to) {
+        const reqToDate = new Date(req.dateRange.to);
+        reqToDate.setHours(0,0,0,0);
+        if (tripDate > reqToDate) return false;
+    } else if (req.dateRange?.from) {
+        const reqFromDate = new Date(req.dateRange.from);
+        reqFromDate.setHours(0,0,0,0);
+        if (tripDate.getTime() !== reqFromDate.getTime()) return false;
+    }
+
+    if (parseInt(req.seatsNeeded, 10) > (parseInt(newTrip.seats, 10) || 1)) return false;
+
+    return true;
+  });
+};
+
 const OfferRide = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { addTrip } = useTrips();
   const { user, requireAuth } = useUser();
+  const { requests } = useRideRequests(); 
+  const { sendMessage } = useChat(); 
 
   const [step, setStep] = useState('form'); 
   const [driverCars, setDriverCars] = useState([]);
   const [selectedCarId, setSelectedCarId] = useState('');
+
+  const [createdTrip, setCreatedTrip] = useState(null);
+  const [matchedRequests, setMatchedRequests] = useState([]);
+  const [autoAccept, setAutoAccept] = useState(false); 
+  const [chatConfig, setChatConfig] = useState({ isOpen: false, tripId: null, otherPartyName: '', otherPartyId: null });
 
   const [formData, setFormData] = useState({
     from: '',
@@ -50,7 +94,6 @@ const OfferRide = () => {
     car_model: '' 
   });
 
-  // Atskira būsena kelionės taisyklėms (preferencams)
   const [tripPrefs, setTripPrefs] = useState({
     women_only: false,
     quiet_trip: false,
@@ -64,13 +107,10 @@ const OfferRide = () => {
     bank_transfer: false
   });
 
-  // Standartinis automobilio paveikslėlio šablonas
   const defaultCarPhoto = "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=400";
 
-  // Įkrauname vairuotojo automobilius bei numatytąsias nuostatas iš profilio
   useEffect(() => {
     if (user) {
-      // Automobiliai
       const savedCars = localStorage.getItem(`weep_user_cars_${user.id}`);
       if (savedCars) {
         const parsed = JSON.parse(savedCars);
@@ -81,24 +121,23 @@ const OfferRide = () => {
         }
       }
 
-      // Nuostatos (Sinchronizavimas su profiliu kaip pradinė būsena)
       const savedPrefs = localStorage.getItem('weep_default_preferences');
       if (savedPrefs) {
         try {
           const parsed = JSON.parse(savedPrefs);
-          setTripPrefs(prev => ({
-            ...prev,
-            women_only: parsed.women_only !== undefined ? parsed.women_only : (parsed.womenOnly || false),
-            quiet_trip: parsed.quiet_trip !== undefined ? parsed.quiet_trip : (parsed.chat === 'quiet'),
-            no_smoking: parsed.no_smoking !== undefined ? parsed.no_smoking : (parsed.smoking !== undefined ? !parsed.smoking : true),
-            pet_friendly: parsed.pet_friendly !== undefined ? parsed.pet_friendly : (parsed.pets || false),
-            disabled_friendly: parsed.disabled_friendly !== undefined ? parsed.disabled_friendly : (parsed.disabledFriendly || false),
-            iqos_friendly: parsed.iqos_friendly !== undefined ? parsed.iqos_friendly : (parsed.iqos || false),
-            kids_friendly: parsed.kids_friendly || false,
-            food_allowed: parsed.food_allowed || false,
-            luggage_space: parsed.luggage_space || false,
-            bank_transfer: parsed.bank_transfer || false
-          }));
+          setAutoAccept(parsed.autoAccept || false); 
+          setTripPrefs({
+            women_only: parsed.women_only || false,
+            quiet_trip: parsed.quiet_trip || false,
+            no_smoking: parsed.no_smoking !== undefined ? parsed.no_smoking : true,
+            pet_friendly: parsed.pet_friendly || false,
+            disabled_friendly: parsed.disabled_friendly || false,
+            iqos_friendly: parsed.iqos_friendly || false,
+            kids_friendly: false,
+            food_allowed: false,
+            luggage_space: false,
+            bank_transfer: false
+          });
         } catch (e) {}
       }
     }
@@ -120,6 +159,30 @@ const OfferRide = () => {
 
   const handlePrefChange = (id, val) => {
     setTripPrefs(prev => ({ ...prev, [id]: val }));
+  };
+
+  const handleInvitePassenger = async (req) => {
+    try {
+      if (!createdTrip) return;
+
+      const invitationText = `Sveiki! Ką tik sukūriau kelionę jūsų ieškomu maršrutu (${formData.from} → ${formData.to}, ${formData.date} ${formData.time}). Ar norėtumėte keliauti kartu? Prisijungti galite čia: ${window.location.origin}/trip/${createdTrip.id}`;
+      await sendMessage(createdTrip.id, invitationText, req.user, user.user_metadata?.full_name || 'Driver');
+
+      toast({
+        title: "Kvietimas išsiųstas! ✉️",
+        description: "Keleiviui sėkmingai išsiųsta asmeninė žinutė."
+      });
+
+      setChatConfig({
+        isOpen: true,
+        tripId: createdTrip.id,
+        otherPartyName: "Keleivis",
+        otherPartyId: req.user
+      });
+    } catch (err) {
+      console.error(err);
+      toast({ variant: 'destructive', title: "Klaida", description: "Nepavyko išsiųsti pasiūlymo." });
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -144,15 +207,21 @@ const OfferRide = () => {
 
     const serializedNotes = JSON.stringify({
       notes: formData.notes,
-      preferences: tripPrefs
+      preferences: tripPrefs,
+      autoAccept: autoAccept 
     });
 
     requireAuth(async () => {
         try {
-          await addTrip({
+          const tripResult = await addTrip({
             ...formData,
             notes: serializedNotes 
           });
+
+          const matches = findMatchingRequests(formData, requests);
+          setMatchedRequests(matches);
+          setCreatedTrip(tripResult);
+
           toast({ title: '🎉 Trip published!', description: 'Your ride is now visible to passengers.' });
           setStep('success');
         } catch (error) {
@@ -221,7 +290,6 @@ const OfferRide = () => {
                     </div>
                   </div>
 
-                  {/* Automobilio pasirinkimo vizualios kortelės (BananaCar stilius) */}
                   <div className="space-y-3">
                     <Label className="font-bold flex items-center gap-2 text-sm text-gray-700">
                       <Car className="w-4 h-4" /> Pasirinkite automobilį šiai kelionei *
@@ -253,8 +321,6 @@ const OfferRide = () => {
                                 <p className="font-bold text-sm text-gray-800 truncate">{car.brand} {car.model}</p>
                                 {car.year && <p className="text-[10px] text-gray-500 mt-0.5">{car.year} m.</p>}
                               </div>
-                              
-                              {/* Pasirinkimo indikatorius */}
                               {isSelected && (
                                 <div className="absolute top-2 right-2 bg-[#FFD43B] rounded-full p-0.5 shadow-sm hidden sm:block">
                                   <CheckCircle className="w-4 h-4 fill-white text-[#FFD43B]" />
@@ -281,7 +347,6 @@ const OfferRide = () => {
                     )}
                   </div>
 
-                  {/* Kelionės taisyklės */}
                   <div className="space-y-4 pt-4 border-t border-gray-100">
                     <Label className="text-lg font-bold flex items-center gap-2 text-[#1C1C1C]">
                       <Sparkles className="w-5 h-5 text-[#FFD43B]" /> Kelionės taisyklės ir patogumai
@@ -291,9 +356,7 @@ const OfferRide = () => {
                         <div 
                           key={pref.id}
                           onClick={(e) => {
-                            if (e.target.closest('button[role="checkbox"]') || e.target.tagName === 'INPUT') {
-                              return;
-                            }
+                            if (e.target.closest('button[role="checkbox"]') || e.target.tagName === 'INPUT') return;
                             handlePrefChange(pref.id, !tripPrefs[pref.id]);
                           }}
                           className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between ${
@@ -360,6 +423,21 @@ const OfferRide = () => {
                       <Textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} />
                   </div>
 
+                  <div className="flex items-start space-x-3 bg-yellow-50/50 p-4 rounded-2xl border border-yellow-200/50 mt-4">
+                     <Checkbox 
+                       id="autoAccept" 
+                       checked={autoAccept} 
+                       onCheckedChange={(val) => setAutoAccept(!!val)} 
+                       className="mt-1" 
+                     />
+                     <Label htmlFor="autoAccept" className="text-sm font-semibold leading-tight cursor-pointer text-yellow-900">
+                        Automatiškai priimti "Looking for a Ride" keleivius
+                        <span className="block text-[10px] text-yellow-700 font-normal mt-1 leading-normal">
+                          Jei keleivis vėliau sukurs užklausą jūsų siūlomu maršrutu, sistema jį priims į laisvas vietas automatiškai (vietoj rankinio kvietimo).
+                        </span>
+                     </Label>
+                  </div>
+
                   <Button type="submit" disabled={driverCars.length === 0} className="w-full rounded-full h-14 text-lg font-bold bg-[#1C1C1C] text-white disabled:opacity-50">Publish Ride</Button>
                 </form>
               </div>
@@ -370,13 +448,55 @@ const OfferRide = () => {
                 <CheckCircle className="w-10 h-10 text-green-600" />
               </div>
               <h2 className="text-3xl font-bold text-[#1C1C1C]">Trip Published!</h2>
-              <p className="text-gray-500 mt-4 mb-8">
+              <p className="text-gray-500 mt-4 mb-4">
                   {formData.from} {formData.stops.length > 0 && `→ ${formData.stops.join(' → ')}`} → {formData.to}
               </p>
-              <Button onClick={() => navigate('/rides')} variant="outline" className="rounded-full">Go to My Rides</Button>
+
+              {matchedRequests.length > 0 && (
+                 <div className="bg-white border rounded-3xl p-6 text-left my-8 shadow-sm">
+                     <h3 className="font-bold text-xl text-[#1C1C1C] mb-3 flex items-center gap-2">
+                        <Sparkles className="w-5 h-5 text-[#FFD43B]" /> Keleiviai, ieškantys kelionės jūsų maršrutu!
+                     </h3>
+                     <p className="text-xs text-gray-500 mb-6">Šie vartotojai yra paskelbę kelionės paieškos užklausą, kuri atitinka jūsų maršrutą. Pasiūlykite vykti kartu!</p>
+                     
+                     <div className="space-y-3">
+                        {matchedRequests.map(req => (
+                           <div key={req.id} className="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                              <div>
+                                 <div className="flex items-center gap-2 mb-1">
+                                    <div className="w-6 h-6 bg-yellow-100 rounded-full flex items-center justify-center text-xs font-bold text-yellow-700">
+                                       K
+                                    </div>
+                                    <span className="font-bold text-xs text-gray-500">Looking for a Ride • {req.seatsNeeded} vt.</span>
+                                 </div>
+                                 <p className="text-sm font-bold text-gray-800">{req.from} → {req.to}</p>
+                                 {req.note && <p className="text-xs text-gray-500 italic mt-1">"{req.note}"</p>}
+                              </div>
+                              <Button 
+                                onClick={() => handleInvitePassenger(req)}
+                                className="bg-[#1C1C1C] text-white hover:bg-black rounded-full text-xs h-9 px-4 font-bold shrink-0"
+                              >
+                                 Pakviesti keliauti
+                              </Button>
+                           </div>
+                        ))}
+                     </div>
+                 </div>
+              )}
+
+              <Button onClick={() => navigate('/rides')} variant="outline" className="rounded-full px-6 py-2 font-bold h-12">Go to My Rides</Button>
             </motion.div>
           )}
         </div>
+
+        <ChatInterface 
+          isOpen={chatConfig.isOpen} 
+          onClose={() => setChatConfig({ ...chatConfig, isOpen: false })} 
+          tripId={chatConfig.tripId} 
+          driverId={user?.id}
+          otherPartyName={chatConfig.otherPartyName} 
+          otherPartyId={chatConfig.otherPartyId}
+        />
       </MainLayout>
     </>
   );
