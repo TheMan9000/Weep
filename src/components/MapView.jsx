@@ -8,6 +8,18 @@ import { motion } from 'framer-motion';
 import { getCityCoords } from '@/lib/city-coords';
 import { Clock, Users, ArrowRight, MapPin, MessageCircle } from 'lucide-react';
 
+// Pagalbinė funkcija automobilio JSON duomenims iššifruoti
+const getCarDetails = (carField) => {
+  if (!carField) return null;
+  try {
+    const parsed = JSON.parse(carField);
+    if (parsed && typeof parsed === 'object' && parsed.brand) {
+      return parsed;
+    }
+  } catch (e) {}
+  return null;
+};
+
 const SafeHotline = ({ positions, palette, weight, outlineWidth, selected }) => {
     const map = useMap();
 
@@ -77,13 +89,19 @@ const SingleTripView = ({ item, selectedStop, navigate, onBook, onChat }) => {
         }
     };
 
+    // Iššifruojame automobilio modelį bei metus iš JSON objekto
+    const carDetails = getCarDetails(item.car);
+    const carText = carDetails 
+      ? `${carDetails.brand} ${carDetails.model}${carDetails.year ? ` (${carDetails.year} m.)` : ''}` 
+      : (item.car || 'Standard Car');
+
     return (
         <div className="bg-white rounded-2xl p-4 shadow-xl border border-gray-100 w-[300px]">
             <div className="flex items-start gap-3 mb-3 border-b border-gray-100 pb-3">
                 <img src={item.photo || "https://github.com/shadcn.png"} alt={item.driver} className="w-10 h-10 rounded-full object-cover border border-gray-200" />
                 <div>
                     <h3 className="font-bold text-sm text-[#1C1C1C] leading-tight">{item.driver}</h3>
-                    <p className="text-xs text-gray-500">{item.car || 'Standard Car'}</p>
+                    <p className="text-xs text-gray-500">{carText}</p> {/* <-- Atnaujinta: išvedame tvarkingą carText reikšmę */}
                 </div>
             </div>
 
