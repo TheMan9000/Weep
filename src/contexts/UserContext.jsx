@@ -16,6 +16,7 @@ export const UserProvider = ({ children }) => {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState('passenger');
+  const [profile, setProfile] = useState(null);
   
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
@@ -34,6 +35,39 @@ export const UserProvider = ({ children }) => {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Įkraunamas profilis ir prenumeruojami jo atnaujinimai realiuoju laiku
+  useEffect(() => {
+    if (user) {
+      const getProfile = async () => {
+        const { data } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .maybeSingle();
+        setProfile(data);
+      };
+      getProfile();
+
+      const channel = supabase
+        .channel(`profiles-realtime-${user.id}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${user.id}`
+        }, (payload) => {
+          setProfile(payload.new);
+        })
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    } else {
+      setProfile(null);
+    }
+  }, [user]);
 
   const toggleRole = () => {
     setUserRole(prev => prev === 'passenger' ? 'driver' : 'passenger');
@@ -57,6 +91,7 @@ export const UserProvider = ({ children }) => {
   const value = {
     session,
     user,
+    profile,
     userRole,
     setUserRole,
     toggleRole,

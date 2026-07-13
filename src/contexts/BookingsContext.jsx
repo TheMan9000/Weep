@@ -43,13 +43,25 @@ export const BookingsProvider = ({ children }) => {
             }
         }
 
+        const parsedPickup = (() => {
+          if (!b.pickup_location) return b.trips?.origin;
+          try {
+            const parsed = JSON.parse(b.pickup_location);
+            if (parsed && typeof parsed === 'object' && parsed.address) {
+              return parsed.address;
+            }
+          } catch(e) {}
+          return b.pickup_location;
+        })();
+
         return {
           id: b.id,
           trip_id: b.trip_id,
           trip: b.trips,
           from: b.trips?.origin,
           to: b.trips?.destination,
-          pickup: b.pickup_location || b.trips?.origin,
+          pickup: parsedPickup,
+          raw_pickup: b.pickup_location, // Išsaugomas originalus JSON deryboms atvaizduoti
           dropoff: b.dropoff_location || b.trips?.destination,
           date: b.trips?.date,
           time: b.trips?.time,
@@ -72,6 +84,37 @@ export const BookingsProvider = ({ children }) => {
       setBookings([]);
     }
   }, [user]);
+
+  const proposePickup = async (bookingId, address, lat, lng, proposedBy) => {
+    const proposal = JSON.stringify({
+      address,
+      lat,
+      lng,
+      proposedBy,
+      status: 'proposed'
+    });
+    const { error } = await supabase
+      .from('bookings')
+      .update({ pickup_location: proposal })
+      .eq('id', bookingId);
+
+    if (error) throw error;
+    await fetchBookings();
+  };
+
+  const confirmPickup = async (bookingId, currentProposal) => {
+    const confirmed = JSON.stringify({
+      ...currentProposal,
+      status: 'confirmed'
+    });
+    const { error } = await supabase
+      .from('bookings')
+      .update({ pickup_location: confirmed })
+      .eq('id', bookingId);
+
+    if (error) throw error;
+    await fetchBookings();
+  };
 
   const addBooking = async (bookingData) => {
     if (!user) throw new Error("Must be logged in");
@@ -144,7 +187,9 @@ export const BookingsProvider = ({ children }) => {
       getUpcomingBookings, 
       getPastBookings, 
       fetchBookings,
-      getBookingsForTrip
+      getBookingsForTrip,
+      proposePickup,
+      confirmPickup
     }}>
       {children}
     </BookingsContext.Provider>

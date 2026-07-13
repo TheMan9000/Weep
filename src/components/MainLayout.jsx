@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 const MainLayout = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, openLoginModal } = useUser(); 
+  const { user, profile, openLoginModal } = useUser(); 
   const { trips, fetchTrips } = useTrips();
   const { getUserRideRequests, updateRideRequest, requests } = useRideRequests(); 
   const { getUpcomingBookings, fetchBookings } = useBookings();
@@ -363,11 +363,6 @@ const MainLayout = ({ children }) => {
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2">
-              <img 
-                src="" 
-                alt="Weep Logo" 
-                className="w-8 h-8 md:w-10 md:h-10"
-              />
               <span className="text-xl md:text-2xl font-bold text-[#1C1C1C]">Weep</span>
             </Link>
 
@@ -407,10 +402,14 @@ const MainLayout = ({ children }) => {
               
               {user ? (
                 <Link to="/profile">
-                  <div className="w-10 h-10 rounded-full bg-[#FFD43B] flex items-center justify-center hover:brightness-95 transition-all border border-[#1C1C1C]/10">
-                    <span className="text-[#1C1C1C] font-bold text-sm">
-                      {user.email ? user.email[0].toUpperCase() : <UserCircle2 className="w-6 h-6" />}
-                    </span>
+                  <div className="w-10 h-10 rounded-full bg-[#FFD43B] flex items-center justify-center hover:brightness-95 transition-all border border-[#1C1C1C]/10 overflow-hidden">
+                    {profile?.avatar_url ? (
+                      <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-[#1C1C1C] font-bold text-sm">
+                        {profile?.full_name ? profile.full_name[0].toUpperCase() : (user.email ? user.email[0].toUpperCase() : <UserCircle2 className="w-6 h-6" />)}
+                      </span>
+                    )}
                   </div>
                 </Link>
               ) : (
